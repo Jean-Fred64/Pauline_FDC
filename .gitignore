@@ -64,3 +64,7 @@ Pauline_Docker_Build/www/
 Pauline_Docker_Build/build/
 Pauline_Docker_Build/download/
 *.code-workspace
+
+# Pauline UDP Standalone build & external HxC tree
+Softwares_Pauline/Pauline_UDP_Standalone/pauline_udp
+Softwares_Pauline/HxCFloppyEmulator/
