@@ -68,3 +68,9 @@ Pauline_Docker_Build/download/
 # Pauline UDP Standalone build & external HxC tree
 Softwares_Pauline/Pauline_UDP_Standalone/pauline_udp
 Softwares_Pauline/HxCFloppyEmulator/
+
+# Notes personnelles locales
+GUIDE_GITHUB.md
+GUIDE_PERMISSIONS_TOKEN.md
+GUIDE_TOKEN_GITHUB.md
+PUSH_INSTRUCTIONS.md
