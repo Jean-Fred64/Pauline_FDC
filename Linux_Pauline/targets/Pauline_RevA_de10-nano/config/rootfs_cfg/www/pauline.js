@@ -62,6 +62,16 @@ function doConnect(addr,addr2)
 		var message = evt.data;
 		document.getElementById("taLog").value += ("Recv: " + message + "\n");
 		
+		// Parser les réponses timezone si la fonction existe
+		if (typeof parseTimezoneResponse === 'function') {
+			parseTimezoneResponse(message);
+		}
+		
+		// Parser les réponses de l'heure du serveur si la fonction existe
+		if (typeof parseServerTimeResponse === 'function') {
+			parseServerTimeResponse(message);
+		}
+		
 		// Gérer le chargement du fichier drives.script
 		if (typeof window.drivesScriptLoading !== 'undefined' && window.drivesScriptLoading) {
 			var drivesScriptContentEl = document.getElementById("drives-script-content");

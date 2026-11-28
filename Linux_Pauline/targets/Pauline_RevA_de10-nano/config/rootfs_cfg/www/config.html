@@ -23,6 +23,31 @@
 		<script type="text/javascript" src="pauline.js"></script>
 		<script type="text/javascript" src="drives-script.js"></script>
 		<script type="text/javascript" src="config.js"></script>
+		<script type="text/javascript" src="timezone.js"></script>
+		<style>
+			body {
+				position: relative;
+				background-image: none !important;
+			}
+			body::before {
+				content: '';
+				position: fixed;
+				top: 0;
+				left: 0;
+				width: 100%;
+				height: 100%;
+				background: #ffffff url('./img/pauline_logo.png') no-repeat center center;
+				background-attachment: fixed;
+				opacity: 0;
+				transition: opacity 0.3s ease-out;
+				pointer-events: none;
+				z-index: 9999;
+			}
+			body.scrolling::before {
+				opacity: 0.3;
+				transition: opacity 0.2s ease-in;
+			}
+		</style>
 	</head>
 
 	<body onload="PaulineConnection(); initConfigPage();">
@@ -43,6 +68,8 @@
 									<td><a href="dump.html">Floppy disks dump</a></td>
 									<td><img alt="" src="img/separat.gif"></td>
 									<td><a href="simulator.html">Drives simulator</a></td>
+									<td><img alt="" src="img/separat.gif"></td>
+									<td><a href="simulator-beta.html">Simulator Beta</a></td>
 									<td><img alt="" src="img/separat.gif"></td>
 									<td><a href="contacts.html" target="_blank">Contacts</a></td>
 									<td><img alt="" src="img/separat.gif"></td>
@@ -85,13 +112,49 @@
 			</div>
 
 			<div class="card">
+				<h2>Timezone configuration</h2>
+				<p>
+					<label for="timezone-select"><strong>Select timezone:</strong></label>
+					<select id="timezone-select" onchange="changeTimezone(this.value)" style="margin-left: 10px; padding: 5px; font-size: 14px;">
+						<option value="france">France (Europe/Paris)</option>
+						<option value="japan">Japan (Asia/Tokyo)</option>
+						<option value="usa_east">USA Eastern (America/New_York)</option>
+						<option value="usa_central">USA Central (America/Chicago)</option>
+						<option value="usa_mountain">USA Mountain (America/Denver)</option>
+						<option value="usa_pacific">USA Pacific (America/Los_Angeles)</option>
+						<option value="europe_west">Europe West (Europe/London)</option>
+					</select>
+					<button id="btSetTimezone" onclick="applyTimezone()" class="btn-primary btn-large">Apply</button>
+					<span id="websocket-status" style="margin-left: 15px; padding: 4px 8px; border-radius: 3px; font-size: 12px; font-weight: bold;"></span>
+				</p>
+				<p>
+					<strong>Current timezone:</strong> <span id="current-timezone-display" style="color: #2196F3; font-weight: bold;">Loading...</span>
+				</p>
+				
+				<!-- Horloge numérique moderne -->
+				<div style="margin: 20px 0; padding: 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 8px; text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">
+					<div id="digital-clock" style="font-family: 'Courier New', monospace; font-size: 48px; font-weight: bold; color: white; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); letter-spacing: 3px;">
+						--:--:--
+					</div>
+					<div id="digital-date" style="font-family: 'Courier New', monospace; font-size: 18px; color: rgba(255,255,255,0.9); margin-top: 10px; text-shadow: 1px 1px 2px rgba(0,0,0,0.3);">
+						---- -- --
+					</div>
+					<div id="timezone-label" style="font-size: 14px; color: rgba(255,255,255,0.8); margin-top: 8px; text-shadow: 1px 1px 2px rgba(0,0,0,0.3);">
+						--
+					</div>
+				</div>
+				
+				<p><small>Select a timezone and click "Apply" to update the system timezone. The clock above displays the current time on Pauline.</small></p>
+			</div>
+
+			<div class="card">
 				<h2>drives.script file management</h2>
 				<p>
 					<strong>DE10 IP address:</strong> <span id="de10-ip-address">Loading...</span><br>
 					<strong>Samba path (Windows):</strong> <code id="samba-path">\\<span id="samba-ip">-</span>\pauline\Settings</code>
-					<button id="btCopySambaPath" onclick="copySambaPath()" title="Copy Windows Samba path to clipboard" style="margin-left: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; background-color: #4CAF50; color: white; border: none; border-radius: 3px;">📋 Copy</button><br>
+					<button id="btCopySambaPath" onclick="copySambaPath()" title="Copy Windows Samba path to clipboard" class="btn-success" style="margin-left: 8px; padding: 6px 12px; font-size: 13px;">📋 Copy</button><br>
 					<strong>Samba path (Linux/macOS):</strong> <code id="samba-path-smb">smb://<span id="samba-ip-smb">-</span>/pauline/Settings</code>
-					<button id="btCopySambaPathSMB" onclick="copySambaPathSMB()" title="Copy Linux/macOS Samba path to clipboard" style="margin-left: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; background-color: #2196F3; color: white; border: none; border-radius: 3px;">📋 Copy</button><br>
+					<button id="btCopySambaPathSMB" onclick="copySambaPathSMB()" title="Copy Linux/macOS Samba path to clipboard" class="btn-primary" style="margin-left: 8px; padding: 6px 12px; font-size: 13px;">📋 Copy</button><br>
 					<small style="color: #666; font-style: italic;">💡 <strong>Note:</strong> Windows users should use the Windows format (\\IP\share). Linux and macOS users should use the smb:// format, which can be opened directly in file managers like Nautilus, Dolphin, or Finder.</small><br>
 					<strong>Current location:</strong> <code>/home/pauline/Settings/drives.script</code>
 				</p>
@@ -480,11 +543,11 @@
 				
 				<!-- Boutons d'action -->
 				<p style="margin-top: 20px; border-top: 2px solid #ddd; padding-top: 15px;">
-					<input type="button" id="btLoadDrivesScript" value="Load from server" onclick="loadDrivesScript()">
-					<input type="button" id="btGenerateDrivesScript" value="Generate drives.script" onclick="generateDrivesScriptFromConsole()">
-					<input type="button" id="btSaveDrivesScript" value="Save to server" onclick="saveDrivesScript()">
-					<input type="button" id="btReloadConfig" value="Reload configuration" onclick="reloadConfig()">
-					<input type="button" id="btReboot" name="btReboot" value="Reboot">
+					<input type="button" id="btLoadDrivesScript" value="Load from server" onclick="loadDrivesScript()" class="btn-primary">
+					<input type="button" id="btGenerateDrivesScript" value="Generate drives.script" onclick="generateDrivesScriptFromConsole()" class="btn-primary">
+					<input type="button" id="btSaveDrivesScript" value="Save to server" onclick="saveDrivesScript()" class="btn-success">
+					<input type="button" id="btReloadConfig" value="Reload configuration" onclick="reloadConfig()" class="btn-primary">
+					<input type="button" id="btReboot" name="btReboot" value="Reboot" class="btn-primary">
 				</p>
 				<p><small>The drives.script file configures floppy disk drives. Changes are applied after saving and reloading.</small></p>
 			</div>
@@ -503,12 +566,31 @@
 		</div>
 
 		<script>
-		// JavaScript externalisé dans drives-script.js et config.js
+		// JavaScript externalisé dans drives-script.js, config.js et timezone.js
 		// Les fonctions sont maintenant chargées depuis les fichiers externes
 		</script>
 
 		<hr>
 		<p class="rightalign">(C) 2025</p>
+
+		<script>
+		(function() {
+			var scrollTimeout;
+			var body = document.body;
+			
+			function handleScroll() {
+				body.classList.add('scrolling');
+				clearTimeout(scrollTimeout);
+				scrollTimeout = setTimeout(function() {
+					body.classList.remove('scrolling');
+				}, 250);
+			}
+			
+			window.addEventListener('scroll', handleScroll, { passive: true });
+			window.addEventListener('wheel', handleScroll, { passive: true });
+			window.addEventListener('touchmove', handleScroll, { passive: true });
+		})();
+		</script>
 
 	</body>
 

@@ -1,0 +1,2002 @@
+<!DOCTYPE html>
+<html lang="en">
+
+	<head>
+		<link rel="stylesheet" type="text/css" href="style.css">
+		<title>Pauline Floppy disk drives simulator beta page</title>
+		<link rel="shortcut icon" href="pofasm.ico" type="image/x-icon">
+		<link rel="icon" href="pofasm.ico" type="image/x-icon">
+		<meta name="description" content="Pauline control page - Simulator Beta">
+		<meta name="keywords" content="Pauline, floppy, dump, emulator, simulator, beta">
+		<meta http-equiv="content-Type" content="text/html; charset=utf-8">
+		<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+		<meta http-equiv="Pragma" content="no-cache">
+		<meta http-equiv="Expires" content="0">
+		<meta name="Author" content="HxC2001 Tech">
+		<meta name="Owner" content="HxC2001 Tech">
+		<meta name="Language" content="EN">
+		<meta name="Identifier-url" content="http://hxc2001.free.fr">
+		<meta name="dc.language" content="en">
+		<meta name="robots" content="index, follow">
+		<meta name="viewport" content="width=device-width, initial-scale=0.6">
+		<script type="text/javascript" src="profile.js"></script>
+		<script type="text/javascript" src="pauline.js"></script>
+		<style>
+			/* Class to indicate simulation is running (green button) */
+			/* Must override both background and background-color because style.css uses linear-gradient */
+			input[type="button"].simulation-running,
+			button.simulation-running,
+			#btStartSimulation.simulation-running {
+				background: #4CAF50 !important;
+				background-color: #4CAF50 !important;
+				background-image: none !important;
+				color: white !important;
+			}
+			/* Override for dark theme */
+			body.theme-dark input[type="button"].simulation-running,
+			body.theme-dark button.simulation-running,
+			body.theme-dark #btStartSimulation.simulation-running {
+				background: #4CAF50 !important;
+				background-color: #4CAF50 !important;
+				background-image: none !important;
+				color: white !important;
+			}
+			
+			body {
+				position: relative;
+				background-image: none !important;
+			}
+			body::before {
+				content: '';
+				position: fixed;
+				top: 0;
+				left: 0;
+				width: 100%;
+				height: 100%;
+				background: #ffffff url('./img/pauline_logo.png') no-repeat center center;
+				background-attachment: fixed;
+				opacity: 0;
+				transition: opacity 0.3s ease-out;
+				pointer-events: none;
+				z-index: 9999;
+			}
+			body.scrolling::before {
+				opacity: 0.3;
+				transition: opacity 0.2s ease-in;
+			}
+		</style>
+	</head>
+
+	<body onload="PaulineConnection()">
+		<table class="topmenu">
+			<tbody>
+				<tr>
+					<td>
+						<table class="topmenu_menu">
+							<tbody>
+								<tr>
+									<td><img alt="" src="img/separat.gif"></td>
+									<td><a href="index.html">Home</a></td>
+									<td><img alt="" src="img/separat.gif"></td>
+									<td><a href="status.html">Status</a></td>
+									<td><img alt="" src="img/separat.gif"></td>
+									<td><a href="config.html">Configuration</a></td>
+									<td><img alt="" src="img/separat.gif"></td>
+									<td><a href="dump.html">Floppy disks dump</a></td>
+									<td><img alt="" src="img/separat.gif"></td>
+									<td><a href="simulator.html">Drives simulator</a></td>
+									<td><img alt="" src="img/separat.gif"></td>
+									<td><a href="simulator-beta.html"><i>Simulator Beta</i></a></td>
+									<td><img alt="" src="img/separat.gif"></td>
+									<td><a href="contacts.html" target="_blank">Contacts</a></td>
+									<td><img alt="" src="img/separat.gif"></td>
+									<td><span id="profile-indicator" class="profile-indicator"></span></td>
+								</tr>
+							</tbody>
+						</table>
+					</td>
+				</tr>
+			</tbody>
+		</table>
+
+		<div class="hxc2001">
+			<h1>Drives Simulator Beta</h1>
+			
+			<div class="card" style="background-color: #fff3cd; border: 2px solid #ffc107; padding: 15px; margin-bottom: 20px;">
+				<p style="margin: 0; font-size: 14px; color: #856404;">
+					<strong>⚠️ Beta Testing Page:</strong> This page is used for step-by-step development and testing of simulation features. 
+					Once features are validated here, they will be implemented in the main simulator page.
+				</p>
+			</div>
+
+			<div class="card">
+				<h2>Connection Information</h2>
+				<p style="margin: 10px 0;">
+					<strong>DE10 IP address:</strong> <span id="de10-ip-address-sim">Loading...</span><br>
+					<strong>Samba path (Windows):</strong> <code id="samba-path-windows">\\<span id="samba-ip-windows">-</span>\pauline\Drives_Simulation</code>
+					<button id="btCopySambaPathWindows" onclick="copySambaPathWindows()" title="Copy Windows Samba path to clipboard" style="margin-left: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; background-color: #4CAF50; color: white; border: none; border-radius: 3px;">📋 Copy</button><br>
+					<strong>Samba path (Linux/macOS):</strong> <code id="samba-path-smb-sim">smb://<span id="samba-ip-smb-sim">-</span>/pauline/Drives_Simulation</code>
+					<button id="btCopySambaPathSMB" onclick="copySambaPathSMB()" title="Copy Linux/macOS Samba path to clipboard" style="margin-left: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; background-color: #2196F3; color: white; border: none; border-radius: 3px;">📋 Copy</button><br>
+					<small style="color: #666; font-style: italic;">💡 <strong>Note:</strong> Windows users should use the Windows format (\\IP\share). Linux and macOS users should use the smb:// format, which can be opened directly in file managers like Nautilus, Dolphin, or Finder.</small>
+				</p>
+			</div>
+
+			<div class="card">
+				<h2>Floppy disk image loading</h2>
+				<div id="cable-warning" style="background-color: #fff3cd; border: 1px solid #ffc107; border-radius: 4px; padding: 12px; margin-bottom: 15px; transition: opacity 0.5s ease-out;">
+					<p style="margin: 0; font-size: 13px; color: #856404;">
+						<strong>⚠️ Important:</strong> Before starting the simulation, make sure the ribbon cable is properly connected to the <strong>HOST connector</strong> on the DE10-nano board.
+					</p>
+				</div>
+				<div id="drop-zone" class="drop-zone">
+					<p><strong>Drag and drop an image file here</strong></p>
+					<p>or</p>
+					<p><input type="file" id="file-input" accept=".hfe,.img,.ima,.dsk,.adf,.st,.msa,.adz,.ipf,.scp,.raw,.hxc" style="display:none;">
+					<label for="file-input" style="cursor:pointer; text-decoration:underline; color:#436976;">Click to select a file</label></p>
+					<p id="file-info" style="margin-top:10px; font-size:12px; color:#666;"></p>
+					<p style="margin-top:10px; font-size:11px; color:#888; font-style:italic;">
+						<strong>Note:</strong> Supported formats: .hfe (HXC_STREAMHFE), .img, .ima, .dsk, .adf, .st, .msa, .adz, .ipf, .scp, .raw<br>
+						<strong>Important:</strong> The file must be uploaded to the DE10-nano via Samba/FTP to:<br>
+						<code>/home/pauline/Drives_Simulation/</code>
+					</p>
+				</div>
+				<p id="current-file-info" style="margin-top: 15px; padding: 10px; background-color: #e7f3ff; border: 1px solid #b3d9ff; border-radius: 4px; display: none;">
+					<strong>Current file:</strong> <span id="current-filename"></span><br>
+					<strong>Location:</strong> <span id="current-filepath"></span>
+				</p>
+				<p style="margin-top: 15px;">
+					<input type="button" id="btStartSimulation" value="Start Simulation" onclick="startSimulationFromFile()" title="Starts the floppy disk simulation with the selected image file. The file will be automatically converted to .hfe format if needed." style="padding: 10px 20px; font-size: 14px; cursor: pointer; margin-right: 10px; display: none;">
+					<input type="button" id="btSwapDisk" value="Swap Disk" onclick="swapDisk()" title="Loads a new disk image. Select a new file and drive. Reset will be done only if same drive." style="padding: 10px 20px; font-size: 14px; cursor: pointer; margin-right: 10px; display: none;">
+					<input type="button" id="btEjectDisk" value="Eject" onclick="ejectDisk()" title="Ejects the current disk and stops the simulation. Resets the FPGA." style="padding: 10px 20px; font-size: 14px; cursor: pointer; margin-right: 10px; display: none;">
+					<input type="button" id="btSaveSimulation" value="Save Disk Image" onclick="saveSimulation()" title="Saves the current disk image to file. You can choose to create a backup copy before saving. WARNING: This will overwrite the original file if it exists!" style="padding: 10px 20px; font-size: 14px; cursor: pointer; border: 2px solid #ff7f7f !important; display: none;">
+				</p>
+				<div id="swap-disk-selection" style="display: none; margin-top: 15px; padding: 15px; background-color: #fff3cd; border: 2px solid #ffa500; border-radius: 5px;">
+					<p><strong>Swap Disk - Select new file and drive:</strong></p>
+					<p style="margin-top: 10px;">
+						<label><strong>Drive:</strong>
+							<select id="swap-drive-select" style="margin-left: 10px; padding: 5px;">
+								<option value="0">Drive 0</option>
+								<option value="1">Drive 1</option>
+								<option value="2">Drive 2</option>
+								<option value="3">Drive 3</option>
+							</select>
+						</label>
+					</p>
+					<p style="margin-top: 10px; color: #856404;">
+						⚠️ Drop a new disk image file here or click to select. Reset will be done only if same drive as current (Drive <span id="current-drive-display">0</span>).
+					</p>
+					<p style="margin-top: 10px;">
+						<input type="button" id="btConfirmSwap" value="Confirm Swap" onclick="confirmSwapDisk()" style="padding: 8px 16px; font-size: 14px; cursor: pointer; background-color: #ffa500; color: white; border: none; margin-right: 10px;">
+						<input type="button" id="btCancelSwap" value="Cancel" onclick="cancelSwapDisk()" style="padding: 8px 16px; font-size: 14px; cursor: pointer; background-color: #6c757d; color: white; border: none;">
+					</p>
+				</div>
+			</div>
+
+			<div id="header">
+				<h2>Command console</h2>
+				<p>
+					Command : <input type="text" id="txtMsg" value="" title="Enter a command to send via WebSocket to the DE10-nano">
+					<input type="button" id="btMsg" name="btMsg" value="Send" title="Sends the command entered in the text field above to the DE10-nano via WebSocket"><br /><br />
+				</p>
+				<textarea rows="15" cols="70" id="taLog" name="taLog" style="width: 100%; font-family: monospace; font-size: 12px;"></textarea><br /><br />
+			</div>
+
+		</div>
+
+		<script>
+		(function() {
+			var scrollTimeout;
+			var body = document.body;
+			
+			function handleScroll() {
+				body.classList.add('scrolling');
+				clearTimeout(scrollTimeout);
+				scrollTimeout = setTimeout(function() {
+					body.classList.remove('scrolling');
+				}, 250);
+			}
+			
+			window.addEventListener('scroll', handleScroll, { passive: true });
+			window.addEventListener('wheel', handleScroll, { passive: true });
+			window.addEventListener('touchmove', handleScroll, { passive: true });
+		})();
+		
+		// Helper function to scroll console to bottom automatically
+		function scrollConsoleToBottom() {
+			var log = document.getElementById("taLog");
+			if (log) {
+				// Use setTimeout to ensure the content is updated before scrolling
+				setTimeout(function() {
+					log.scrollTop = log.scrollHeight;
+				}, 10);
+			}
+		}
+		
+		// Intercept ws.onmessage to add auto-scroll after messages are received
+		// This will be set up after the WebSocket connection is established
+		(function setupAutoScroll() {
+			// Try to intercept ws.onmessage
+			var checkInterval = setInterval(function() {
+				if (typeof ws !== 'undefined' && ws) {
+					// Check if we've already wrapped it
+					if (!ws._autoScrollWrapped && ws.onmessage) {
+						var originalOnMessage = ws.onmessage;
+						ws.onmessage = function(evt) {
+							// Call original handler
+							if (originalOnMessage) {
+								originalOnMessage.call(ws, evt);
+							}
+							// Auto-scroll console after message is received
+							scrollConsoleToBottom();
+						};
+						ws._autoScrollWrapped = true;
+						clearInterval(checkInterval);
+					}
+				}
+			}, 200);
+			
+			// Stop checking after 10 seconds
+			setTimeout(function() {
+				clearInterval(checkInterval);
+			}, 10000);
+		})();
+		
+		// Setup drag and drop functionality
+		document.addEventListener("DOMContentLoaded", function() {
+			// Update DE10 IP address and Samba paths display
+			updateDE10IPAddressSim();
+			
+			// Hide warning after 5 seconds
+			var warningDiv = document.getElementById('cable-warning');
+			if (warningDiv) {
+				setTimeout(function() {
+					warningDiv.style.opacity = '0';
+					setTimeout(function() {
+						warningDiv.style.display = 'none';
+					}, 500);
+				}, 5000);
+			}
+			
+			// Gestion du drag & drop
+			var dropZone = document.getElementById('drop-zone');
+			var fileInput = document.getElementById('file-input');
+			
+			if (dropZone && fileInput) {
+				// Empêcher le comportement par défaut
+				['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+					dropZone.addEventListener(eventName, preventDefaults, false);
+					document.body.addEventListener(eventName, preventDefaults, false);
+				});
+				
+				function preventDefaults(e) {
+					e.preventDefault();
+					e.stopPropagation();
+				}
+				
+				// Gestion des événements de survol
+				['dragenter', 'dragover'].forEach(eventName => {
+					dropZone.addEventListener(eventName, highlight, false);
+				});
+				
+				['dragleave', 'drop'].forEach(eventName => {
+					dropZone.addEventListener(eventName, unhighlight, false);
+				});
+				
+				function highlight(e) {
+					dropZone.classList.add('drag-over');
+				}
+				
+				function unhighlight(e) {
+					dropZone.classList.remove('drag-over');
+				}
+				
+				// Gestion du drop
+				dropZone.addEventListener('drop', handleDrop, false);
+				
+				function handleDrop(e) {
+					var dt = e.dataTransfer;
+					var files = dt.files;
+					handleFiles(files);
+				}
+				
+				// Handle file input change
+				fileInput.addEventListener('change', function(e) {
+					handleFiles(e.target.files);
+				});
+			}
+		});
+		
+		// Global variable to store the selected filename and file object
+		var currentSimulationFile = null;
+		var currentSimulationFileObject = null;
+		var currentFileAnalysis = null; // Store file analysis results
+		var simulationRunning = false; // Track if simulation is running
+		var currentFileHash = null; // Store file CRC32 hash
+		var currentDrive = 0; // Track current drive (0, 1, 2, or 3)
+		var pendingSimulationStart = false; // Track if we're waiting for simulation start confirmation
+		var swapOriginalFile = null; // Store original file during swap
+		var swapOriginalFileObject = null; // Store original file object during swap
+		
+		// Function to get DE10-nano IP address dynamically
+		function getDE10IP() {
+			// Extract IP from current location (same as WebSocket connection)
+			var ip = location.hostname || location.host.split(':')[0];
+			return ip || '192.168.1.28'; // Fallback to default
+		}
+		
+		// Function to get Samba share path (Windows format)
+		function getSambaPath() {
+			var ip = getDE10IP();
+			return '\\\\' + ip + '\\pauline\\Drives_Simulation';
+		}
+		
+		// Function to get Samba share path (Linux/macOS format)
+		function getSambaPathSMB() {
+			var ip = getDE10IP();
+			return 'smb://' + ip + '/pauline/Drives_Simulation';
+		}
+		
+		// Function to escape file path for shell command
+		// Uses single quotes which prevent interpretation of most special characters
+		// Single quotes are escaped by ending quote, adding escaped quote, starting new quote
+		function escapeFilePath(filepath) {
+			// Replace single quotes with: ' (end quote) + \' (escaped quote) + ' (start quote)
+			filepath = filepath.replace(/'/g, "'\\''");
+			// Return with single quotes around it
+			return "'" + filepath + "'";
+		}
+		
+		// Function to update DE10 IP address display
+		function updateDE10IPAddressSim() {
+			var ip = getDE10IP();
+			var ipEl = document.getElementById('de10-ip-address-sim');
+			var sambaIpWindowsEl = document.getElementById('samba-ip-windows');
+			var sambaIpSmbEl = document.getElementById('samba-ip-smb-sim');
+			
+			if (ipEl) ipEl.textContent = ip;
+			if (sambaIpWindowsEl) sambaIpWindowsEl.textContent = ip;
+			if (sambaIpSmbEl) sambaIpSmbEl.textContent = ip;
+		}
+		
+		// Function to copy Windows Samba path to clipboard
+		function copySambaPathWindows() {
+			var sambaPath = getSambaPath();
+			copyToClipboard(sambaPath, 'btCopySambaPathWindows', '#4CAF50', '#45a049');
+		}
+		
+		// Function to copy Linux/macOS Samba path to clipboard
+		function copySambaPathSMB() {
+			var sambaPathSMB = getSambaPathSMB();
+			copyToClipboard(sambaPathSMB, 'btCopySambaPathSMB', '#2196F3', '#1976D2');
+		}
+		
+		// Function générique pour copier dans le presse-papier
+		function copyToClipboard(text, buttonId, normalColor, hoverColor) {
+			// Utiliser l'API Clipboard moderne si disponible
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(text).then(function() {
+					// Feedback visuel temporaire
+					var btn = document.getElementById(buttonId);
+					if (btn) {
+						var originalText = btn.textContent;
+						btn.textContent = '✓ Copied!';
+						btn.style.backgroundColor = hoverColor;
+						setTimeout(function() {
+							btn.textContent = originalText;
+							btn.style.backgroundColor = normalColor;
+						}, 2000);
+					}
+				}).catch(function(err) {
+					console.error('Failed to copy: ', err);
+					alert('Failed to copy to clipboard. Please copy manually: ' + text);
+				});
+			} else {
+				// Fallback pour les navigateurs plus anciens
+				var textArea = document.createElement('textarea');
+				textArea.value = text;
+				textArea.style.position = 'fixed';
+				textArea.style.left = '-999999px';
+				textArea.style.top = '-999999px';
+				document.body.appendChild(textArea);
+				textArea.focus();
+				textArea.select();
+				try {
+					var successful = document.execCommand('copy');
+					var btn = document.getElementById(buttonId);
+					if (btn && successful) {
+						var originalText = btn.textContent;
+						btn.textContent = '✓ Copied!';
+						btn.style.backgroundColor = hoverColor;
+						setTimeout(function() {
+							btn.textContent = originalText;
+							btn.style.backgroundColor = normalColor;
+						}, 2000);
+					} else {
+						alert('Failed to copy to clipboard. Please copy manually: ' + text);
+					}
+				} catch (err) {
+					console.error('Fallback copy failed: ', err);
+					alert('Failed to copy to clipboard. Please copy manually: ' + text);
+				}
+				document.body.removeChild(textArea);
+			}
+		}
+		
+		// Function to format file size
+		function formatFileSize(bytes) {
+			if (bytes === 0) return '0 Bytes';
+			var k = 1024;
+			var sizes = ['Bytes', 'KB', 'MB', 'GB'];
+			var i = Math.floor(Math.log(bytes) / Math.log(k));
+			return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+		}
+		
+		// CRC32 table for hash calculation
+		var crc32Table = [];
+		(function() {
+			for (var i = 0; i < 256; i++) {
+				var crc = i;
+				for (var j = 0; j < 8; j++) {
+					crc = (crc & 1) ? (crc >>> 1) ^ 0xEDB88320 : crc >>> 1;
+				}
+				crc32Table[i] = crc;
+			}
+		})();
+		
+		// Function to calculate CRC32 hash of a file
+		function calculateCRC32(file, callback) {
+			var reader = new FileReader();
+			var crc = 0xFFFFFFFF;
+			
+			reader.onload = function(e) {
+				var arrayBuffer = e.target.result;
+				var uint8Array = new Uint8Array(arrayBuffer);
+				
+				for (var i = 0; i < uint8Array.length; i++) {
+					crc = crc32Table[(crc ^ uint8Array[i]) & 0xFF] ^ (crc >>> 8);
+				}
+				
+				crc = (crc ^ 0xFFFFFFFF) >>> 0; // Convert to unsigned 32-bit
+				var hashHex = crc.toString(16).toUpperCase().padStart(8, '0');
+				
+				if (callback) {
+					callback(hashHex, crc);
+				}
+			};
+			
+			reader.onerror = function() {
+				if (callback) {
+					callback(null, null);
+				}
+			};
+			
+			reader.readAsArrayBuffer(file);
+		}
+		
+		// Function to validate file format
+		function isValidImageFormat(filename) {
+			var validExtensions = ['.hfe', '.img', '.ima', '.dsk', '.adf', '.st', '.msa', '.adz', '.ipf', '.scp', '.raw', '.hxc'];
+			var ext = filename.toLowerCase().substring(filename.lastIndexOf('.'));
+			return validExtensions.indexOf(ext) !== -1;
+		}
+		
+		// Function to check if file needs conversion and if it can be converted automatically
+		function analyzeConversionNeeds(filename, fileAnalysis) {
+			var ext = filename.toLowerCase().split('.').pop();
+			var needsConversion = (ext !== 'hfe' && ext !== 'streamhfe');
+			var canConvertAuto = false;
+			var conversionNote = '';
+			
+			// Formats that can be automatically converted by hxcfe
+			var autoConvertibleFormats = ['img', 'ima', 'dsk', 'adf', 'st', 'msa', 'adz', 'ipf', 'scp', 'raw'];
+			
+			if (needsConversion) {
+				canConvertAuto = autoConvertibleFormats.indexOf(ext) !== -1;
+				if (!canConvertAuto) {
+					conversionNote = 'Format ' + ext.toUpperCase() + ' may require manual conversion.';
+				}
+			}
+			
+			return {
+				needsConversion: needsConversion,
+				canConvertAuto: canConvertAuto,
+				conversionNote: conversionNote,
+				targetExtension: 'hfe'
+			};
+		}
+		
+		// Function to check if file exists on DE10-nano
+		function checkFileExistsOnDE10(filename, callback) {
+			if (typeof ws === 'undefined' || !ws || ws.readyState !== WebSocket.OPEN) {
+				if (callback) callback(false, 'WebSocket not connected');
+				return;
+			}
+			
+			var filepath = "/home/pauline/Drives_Simulation/" + filename;
+			var escapedPath = escapeFilePath(filepath);
+			var cmd = "system \"test -f " + escapedPath + " && echo 'FILE_EXISTS:' || echo 'FILE_NOT_FOUND:'\" 2>&1\n";
+			
+			var originalHandler = ws.onmessage;
+			var found = false;
+			var checkHandler = function(evt) {
+				var message = evt.data;
+				
+				if (originalHandler) {
+					originalHandler.call(ws, evt);
+				}
+				
+				// Ignore execution messages - only process actual result lines
+				if (message.indexOf('Executing:') !== -1 || message.indexOf('Command completed') !== -1) {
+					return; // Skip execution messages
+				}
+				
+				// Check for file existence result
+				// IMPORTANT: Check FILE_NOT_FOUND first to avoid false positive (FILE_NOT_FOUND contains "FILE_EXISTS")
+				var trimmedMessage = message.trim();
+				if (!found) {
+					// Check for FILE_NOT_FOUND first (more specific)
+					if (trimmedMessage === 'FILE_NOT_FOUND:' || trimmedMessage.indexOf('FILE_NOT_FOUND:') === 0 || 
+					    (message.indexOf('FILE_NOT_FOUND:') !== -1 && message.indexOf('Executing:') === -1 && 
+					     (message.indexOf('FILE_EXISTS:') === -1 || message.indexOf('FILE_NOT_FOUND:') < message.indexOf('FILE_EXISTS:')))) {
+						found = true;
+						ws.onmessage = originalHandler;
+						if (callback) callback(false, 'File not found on DE10-nano');
+					} else if (trimmedMessage === 'FILE_EXISTS:' || trimmedMessage.indexOf('FILE_EXISTS:') === 0 || 
+					           (message.indexOf('FILE_EXISTS:') !== -1 && message.indexOf('Executing:') === -1 && 
+					            message.indexOf('FILE_NOT_FOUND:') === -1)) {
+						found = true;
+						ws.onmessage = originalHandler;
+						if (callback) callback(true, null);
+					}
+				}
+			};
+			
+			ws.onmessage = checkHandler;
+			ws.send(cmd);
+			
+			// Timeout after 3 seconds
+			setTimeout(function() {
+				if (!found && ws.onmessage === checkHandler) {
+					found = true;
+					ws.onmessage = originalHandler;
+					if (callback) callback(false, 'Timeout checking file');
+				}
+			}, 3000);
+		}
+		
+		// Function to handle file selection (from drag and drop or file input)
+		function handleFiles(files) {
+			if (files.length === 0) return;
+			
+			var file = files[0];
+			var fileInfo = document.getElementById('file-info');
+			var currentFileInfo = document.getElementById('current-file-info');
+			var currentFilename = document.getElementById('current-filename');
+			var currentFilepath = document.getElementById('current-filepath');
+			var btStart = document.getElementById('btStartSimulation');
+			var btSave = document.getElementById('btSaveSimulation');
+			var btSwap = document.getElementById('btSwapDisk');
+			var btEject = document.getElementById('btEjectDisk');
+			
+			// Validate file format
+			if (!isValidImageFormat(file.name)) {
+				fileInfo.innerHTML = '<span style="color: red;">❌ Invalid file format. Please select a valid disk image file (.hfe, .img, .ima, .dsk, .adf, .st, .msa, .adz, .ipf, .scp, .raw, .hxc)</span>';
+				currentFileInfo.style.display = 'none';
+				btStart.style.display = 'none';
+				btSave.style.display = 'none';
+				btSwap.style.display = 'none';
+				if (btEject) btEject.style.display = 'none';
+				currentSimulationFile = null;
+				currentSimulationFileObject = null;
+				currentFileAnalysis = null;
+				return;
+			}
+			
+			// Store the filename and file object
+			currentSimulationFile = file.name;
+			currentSimulationFileObject = file;
+			
+			// Display basic file information
+			fileInfo.innerHTML = '<strong>Selected file:</strong> ' + file.name + 
+								  ' (' + formatFileSize(file.size) + ')<br>' +
+								  '<span style="color: #666;">Analyzing file...</span>';
+			
+			// Display current file info
+			var filepath = "/home/pauline/Drives_Simulation/" + file.name;
+			currentFilename.textContent = file.name;
+			currentFilepath.textContent = filepath;
+			currentFileInfo.style.display = 'block';
+			
+			// Hide buttons initially
+			btStart.style.display = 'none';
+			btSave.style.display = 'none';
+			btSwap.style.display = 'none';
+			if (btEject) btEject.style.display = 'none';
+			
+			// Reset hash
+			currentFileHash = null;
+			
+			// Calculate file hash (CRC32) asynchronously
+			calculateCRC32(file, function(hashHex, hashValue) {
+				if (hashHex) {
+					currentFileHash = hashHex;
+					// Update hash display if analysis is already shown
+					var hashRow = document.querySelector('[data-hash-row]');
+					if (hashRow) {
+						var hashCell = hashRow.querySelector('td:last-child');
+						if (hashCell) {
+							hashCell.innerHTML = '<code style="background-color: #f1f1f1; padding: 2px 6px; border-radius: 3px; font-family: monospace; font-size: 0.9em;">' + hashHex + '</code> <span style="color: #666; font-size: 0.85em;">(for integrity verification)</span>';
+						}
+					}
+				}
+			});
+			
+			// Analyze the file to extract all available information
+			analyzeImageFile(file, function(analysis) {
+				currentFileAnalysis = analysis;
+				
+				// Analyze conversion needs
+				var conversionInfo = analyzeConversionNeeds(file.name, analysis);
+				
+				// Check if file exists on DE10-nano
+				checkFileExistsOnDE10(file.name, function(exists, error) {
+					// Get current HTML (which contains the detailed analysis)
+					var currentHtml = fileInfo.innerHTML;
+					
+					// Add status information at the end
+					var statusHtml = '<div style="margin-top: 15px; padding: 10px; background-color: #f0f8ff; border: 1px solid #b3d9ff; border-radius: 4px;">';
+					statusHtml += '<h4 style="margin-top: 0; color: #0066cc;">File Status</h4>';
+					
+					if (exists) {
+						statusHtml += '<span style="color: green;">✅ File found on DE10-nano</span><br>';
+					} else {
+						statusHtml += '<span style="color: red;">❌ File not found on DE10-nano</span><br>';
+						statusHtml += '<span style="color: #856404;">📁 Please upload the file to: <code>' + getSambaPath() + '</code></span><br>';
+						statusHtml += '<span style="color: #666; font-size: 0.9em;">You can use Samba, FTP, or any other method to copy the file.</span><br>';
+					}
+					
+					// Display conversion information
+					if (conversionInfo.needsConversion) {
+						if (conversionInfo.canConvertAuto) {
+							statusHtml += '<span style="color: #0066cc;">🔄 Conversion needed: Will be automatically converted to .hfe format</span><br>';
+						} else {
+							statusHtml += '<span style="color: #ff9800;">⚠️ Conversion needed: ' + conversionInfo.conversionNote + '</span><br>';
+						}
+					} else {
+						statusHtml += '<span style="color: green;">✅ Ready for simulation (HFE format)</span><br>';
+					}
+					
+					statusHtml += '</div>';
+					
+					// Append status to existing HTML (preserving the analysis)
+					fileInfo.innerHTML = currentHtml + statusHtml;
+					
+					// Show buttons only if file exists
+					if (exists) {
+						btStart.style.display = 'inline-block';
+						btSave.style.display = 'inline-block';
+						// Swap button only shown when simulation is running
+						btSwap.style.display = simulationRunning ? 'inline-block' : 'none';
+					}
+				});
+			});
+		}
+		
+		// Function to analyze image file and extract all available information
+		function analyzeImageFile(file, callback) {
+			var fileInfo = document.getElementById('file-info');
+			var reader = new FileReader();
+			
+			reader.onload = function(e) {
+				var arrayBuffer = e.target.result;
+				var uint8Array = new Uint8Array(arrayBuffer);
+				var info = {};
+				
+				// Basic file information
+				info.basic = {
+					filename: file.name,
+					size: file.size,
+					sizeFormatted: formatFileSize(file.size),
+					lastModified: new Date(file.lastModified).toLocaleString(),
+					type: file.type || 'application/octet-stream',
+					extension: file.name.substring(file.name.lastIndexOf('.')).toLowerCase()
+				};
+				
+				// Try to analyze based on file extension
+				if (info.basic.extension === '.hfe') {
+					info = analyzeHFEFormat(uint8Array, info);
+				} else if (info.basic.extension === '.img' || info.basic.extension === '.ima' || info.basic.extension === '.dsk') {
+					info = analyzeRawImageFormat(uint8Array, info);
+				} else if (info.basic.extension === '.adf') {
+					info = analyzeADFFormat(uint8Array, info);
+				} else {
+					info.analysis = {
+						format: 'Unknown or not yet analyzed',
+						note: 'Detailed analysis available after file is loaded on DE10-nano'
+					};
+				}
+				
+				// Display all extracted information
+				displayFileAnalysis(info);
+				
+				// Call callback if provided
+				if (callback) {
+					callback(info);
+				}
+			};
+			
+			reader.onerror = function() {
+				fileInfo.innerHTML += '<br><span style="color: red;">Error reading file</span>';
+			};
+			
+			// Read first 1024 bytes for header analysis (enough for most formats)
+			reader.readAsArrayBuffer(file.slice(0, 2048));
+		}
+		
+		// Function to analyze HFE format
+		function analyzeHFEFormat(data, info) {
+			info.format = 'HFE (HxC Floppy Emulator)';
+			
+			// Check for HXCPICFE signature (HFE v1)
+			if (data.length >= 512) {
+				var signature = String.fromCharCode.apply(null, data.slice(0, 8));
+				
+				if (signature === 'HXCPICFE') {
+					// HFE v1 format
+					info.hfe = {
+						signature: signature,
+						formatRevision: data[8] + 1,
+						numberOfTrack: data[9],
+						numberOfSide: data[10],
+						trackEncoding: data[11],
+						bitRate: (data[12] | (data[13] << 8)) * 1000,
+						floppyRPM: data[14] | (data[15] << 8),
+						floppyInterfaceMode: data[16],
+						writeProtected: data[17],
+						trackListOffset: data[18] | (data[19] << 8),
+						writeAllowed: data[20],
+						singleStep: data[21],
+						track0s0AltEncoding: data[22],
+						track0s0Encoding: data[23],
+						track0s1AltEncoding: data[24],
+						track0s1Encoding: data[25]
+					};
+					
+					// Calculate total capacity
+					var sectorsPerTrack = -1; // HFE doesn't store this directly
+					var totalSectors = info.hfe.numberOfTrack * info.hfe.numberOfSide * (sectorsPerTrack > 0 ? sectorsPerTrack : 18);
+					var estimatedCapacity = totalSectors * 512;
+					
+					info.hfe.estimatedCapacity = estimatedCapacity;
+					info.hfe.estimatedCapacityFormatted = formatFileSize(estimatedCapacity);
+					
+					// Interface mode names
+					var interfaceModes = [
+						'GENERIC_SHUGART_DD_FLOPPYMODE',
+						'GENERIC_SHUGART_HD_FLOPPYMODE',
+						'IBMPC_DD_FLOPPYMODE',
+						'IBMPC_HD_FLOPPYMODE',
+						'ATARIST_DD_FLOPPYMODE',
+						'ATARIST_HD_FLOPPYMODE',
+						'AMIGA_DD_FLOPPYMODE',
+						'AMIGA_HD_FLOPPYMODE',
+						'CPC_DD_FLOPPYMODE',
+						'GENERIC_SHUGART_ED_FLOPPYMODE',
+						'MSX2_DD_FLOPPYMODE',
+						'C64_GCR_DD_FLOPPYMODE'
+					];
+					info.hfe.interfaceModeName = interfaceModes[info.hfe.floppyInterfaceMode] || 'Unknown';
+					
+					// Track encoding names
+					var trackEncodings = ['ISOIBM_MFM', 'AMIGA_MFM', 'ISOIBM_FM', 'EMU_FM', 'UNKNOWN'];
+					info.hfe.trackEncodingName = trackEncodings[info.hfe.trackEncoding & 0x3] || 'Unknown';
+				}
+			}
+			
+			// Check for HxC_Stream_Image signature (StreamHFE)
+			if (data.length >= 16) {
+				var streamSignature = String.fromCharCode.apply(null, data.slice(0, 16));
+				if (streamSignature === 'HxC_Stream_Image') {
+					info.format = 'StreamHFE (HxC Stream Image)';
+					
+					// Read StreamHFE header (64 bytes)
+					if (data.length >= 64) {
+						var view = new DataView(data.buffer);
+						info.streamhfe = {
+							signature: streamSignature,
+							formatRevision: view.getUint32(16, true),
+							flags: view.getUint32(20, true),
+							indexArrayOffset: view.getUint32(24, true),
+							trackListOffset: view.getUint32(28, true),
+							trackDataOffset: view.getUint32(32, true),
+							numberOfTrack: view.getUint32(36, true),
+							numberOfSide: view.getUint32(40, true),
+							bitsPeriod: view.getUint32(44, true), // in picoseconds
+							floppyInterfaceMode: view.getUint32(48, true)
+						};
+						
+						// Read Internal_Name (128 bytes at offset 64)
+						var internalNameBytes = data.slice(64, 192);
+						var internalNameEnd = internalNameBytes.indexOf(0);
+						info.streamhfe.internalName = String.fromCharCode.apply(null, 
+							internalNameBytes.slice(0, internalNameEnd >= 0 ? internalNameEnd : 128));
+						
+						// Read Internal_Date (16 bytes at offset 192)
+						var internalDateBytes = data.slice(192, 208);
+						var internalDateEnd = internalDateBytes.indexOf(0);
+						info.streamhfe.internalDate = String.fromCharCode.apply(null, 
+							internalDateBytes.slice(0, internalDateEnd >= 0 ? internalDateEnd : 16));
+						
+						// Calculate sampling rate from bits_period
+						info.streamhfe.samplingRate = 1000000000000 / info.streamhfe.bitsPeriod; // Hz
+						info.streamhfe.samplingRateFormatted = (info.streamhfe.samplingRate / 1000000).toFixed(2) + ' MHz';
+						
+						// Interface mode
+						var interfaceModes = [
+							'GENERIC_SHUGART_DD_FLOPPYMODE',
+							'GENERIC_SHUGART_HD_FLOPPYMODE',
+							'IBMPC_DD_FLOPPYMODE',
+							'IBMPC_HD_FLOPPYMODE',
+							'ATARIST_DD_FLOPPYMODE',
+							'ATARIST_HD_FLOPPYMODE',
+							'AMIGA_DD_FLOPPYMODE',
+							'AMIGA_HD_FLOPPYMODE',
+							'CPC_DD_FLOPPYMODE',
+							'GENERIC_SHUGART_ED_FLOPPYMODE',
+							'MSX2_DD_FLOPPYMODE',
+							'C64_GCR_DD_FLOPPYMODE'
+						];
+						info.streamhfe.interfaceModeName = interfaceModes[info.streamhfe.floppyInterfaceMode] || 'Unknown';
+						
+						// Flags
+						info.streamhfe.isSingleSide = (info.streamhfe.flags & 0x00000001) !== 0;
+						info.streamhfe.isDoubleStep = (info.streamhfe.flags & 0x00000001) !== 0; // Same flag bit
+					}
+				}
+			}
+			
+			return info;
+		}
+		
+		// Function to analyze raw image format (.img, .ima, .dsk)
+		function analyzeRawImageFormat(data, info) {
+			info.format = 'Raw Image';
+			
+			// Try to detect format from size and structure
+			info.raw = {
+				fileSize: info.basic.size,
+				possibleFormats: []
+			};
+			
+			// Common disk sizes
+			var commonSizes = [
+				{size: 160 * 1024, format: '5.25" SS DD 160KB'},
+				{size: 180 * 1024, format: '5.25" SS DD 180KB'},
+				{size: 320 * 1024, format: '5.25" DS DD 320KB'},
+				{size: 360 * 1024, format: '5.25" DS DD 360KB'},
+				{size: 720 * 1024, format: '3.5" DS DD 720KB'},
+				{size: 1440 * 1024, format: '3.5" DS HD 1.44MB'},
+				{size: 2880 * 1024, format: '3.5" DS ED 2.88MB'}
+			];
+			
+			for (var i = 0; i < commonSizes.length; i++) {
+				if (Math.abs(info.basic.size - commonSizes[i].size) < 1024) {
+					info.raw.possibleFormats.push(commonSizes[i].format);
+				}
+			}
+			
+			// Try to detect FAT filesystem
+			if (data.length >= 512) {
+				// Check for FAT12 boot sector signature
+				if (data[510] === 0x55 && data[511] === 0xAA) {
+					info.raw.hasBootSector = true;
+					
+					// Read BPB (BIOS Parameter Block) at offset 11
+					if (data.length >= 36) {
+						var bytesPerSector = data[11] | (data[12] << 8);
+						var sectorsPerCluster = data[13];
+						var reservedSectors = data[14] | (data[15] << 8);
+						var numberOfFATs = data[16];
+						var rootEntries = data[17] | (data[18] << 8);
+						var totalSectors16 = data[19] | (data[20] << 8);
+						var mediaDescriptor = data[21];
+						var sectorsPerFAT = data[22] | (data[23] << 8);
+						var sectorsPerTrack = data[24] | (data[25] << 8);
+						var numberOfHeads = data[26] | (data[27] << 8);
+						var totalSectors32 = data[28] | (data[29] << 8) | (data[30] << 16) | (data[31] << 24);
+						
+						info.raw.fat = {
+							bytesPerSector: bytesPerSector,
+							sectorsPerCluster: sectorsPerCluster,
+							reservedSectors: reservedSectors,
+							numberOfFATs: numberOfFATs,
+							rootEntries: rootEntries,
+							totalSectors: totalSectors16 || totalSectors32,
+							mediaDescriptor: '0x' + mediaDescriptor.toString(16).toUpperCase(),
+							sectorsPerFAT: sectorsPerFAT,
+							sectorsPerTrack: sectorsPerTrack,
+							numberOfHeads: numberOfHeads,
+							numberOfTracks: Math.ceil((totalSectors16 || totalSectors32) / (sectorsPerTrack * numberOfHeads))
+						};
+						
+						// Read volume label (offset 43 for FAT12, or in root directory)
+						if (data.length >= 54) {
+							var volumeLabelBytes = data.slice(43, 54);
+							var volumeLabel = '';
+							for (var j = 0; j < 11; j++) {
+								if (volumeLabelBytes[j] >= 32 && volumeLabelBytes[j] < 127) {
+									volumeLabel += String.fromCharCode(volumeLabelBytes[j]);
+								}
+							}
+							info.raw.fat.volumeLabel = volumeLabel.trim();
+						}
+					}
+				}
+			}
+			
+			return info;
+		}
+		
+		// Function to analyze ADF format (Amiga Disk File)
+		function analyzeADFFormat(data, info) {
+			info.format = 'ADF (Amiga Disk File)';
+			
+			info.adf = {
+				fileSize: info.basic.size,
+				isDD: info.basic.size === 901120, // 512 * 11 * 2 * 80
+				isHD: info.basic.size === 1802240, // 512 * 22 * 2 * 80
+				sectorsPerTrack: info.basic.size === 901120 ? 11 : (info.basic.size === 1802240 ? 22 : null),
+				sides: 2,
+				tracks: 80,
+				totalBlocks: Math.floor(info.basic.size / 512)
+			};
+			
+			return info;
+		}
+		
+		// Function to toggle collapsible sections
+		function toggleSection(sectionId) {
+			var content = document.getElementById(sectionId);
+			if (!content) return;
+			var button = content.previousElementSibling;
+			var icon = button ? button.querySelector('.toggle-icon') : null;
+			if (content.style.display === 'none' || content.style.display === '') {
+				content.style.display = 'block';
+				if (icon) icon.textContent = '▼';
+			} else {
+				content.style.display = 'none';
+				if (icon) icon.textContent = '▶';
+			}
+		}
+		
+		// Function to display all file analysis information
+		function displayFileAnalysis(info, callback) {
+			var fileInfo = document.getElementById('file-info');
+			var html = '<strong>Selected file:</strong> ' + info.basic.filename + 
+					   ' (' + info.basic.sizeFormatted + ')<br>';
+			
+			html += '<div style="margin-top: 15px; padding: 10px; background-color: #f0f8ff; border: 1px solid #b3d9ff; border-radius: 4px;">';
+			html += '<h3 style="margin-top: 0; color: #0066cc;">File Analysis</h3>';
+			
+			// Information (collapsible, open by default)
+			var basicInfoId = 'basic-info-' + Date.now();
+			html += '<div style="margin-bottom: 15px; border-left: 4px solid #0066cc; border-radius: 4px; background-color: #f9f9f9;">';
+			html += '<button onclick="toggleSection(\'' + basicInfoId + '\')" style="width: 100%; text-align: left; padding: 12px; background-color: #e8f4f8; border: none; border-radius: 4px; cursor: pointer; font-size: 1.1em; font-weight: 600; color: #0066cc; display: flex; align-items: center; gap: 8px;">';
+			html += '<span class="toggle-icon" style="font-size: 0.8em;">▼</span> Information';
+			html += '</button>';
+			html += '<div id="' + basicInfoId + '" style="padding: 12px; display: block;">';
+			html += '<table style="width: 100%; border-collapse: collapse; font-size: 0.95em;">';
+			html += '<tr><td style="padding: 6px 8px; width: 40%; font-weight: 600; color: #555;">Filename</td><td style="padding: 6px 8px; color: #333;"><strong>' + info.basic.filename + '</strong></td></tr>';
+			html += '<tr style="background-color: #f8f9fa;"><td style="padding: 6px 8px; font-weight: 600; color: #555;">Size</td><td style="padding: 6px 8px; color: #333;">' + info.basic.sizeFormatted + ' <span style="color: #666; font-size: 0.9em;">(' + info.basic.size + ' bytes)</span></td></tr>';
+			html += '<tr><td style="padding: 6px 8px; font-weight: 600; color: #555;">Last Modified</td><td style="padding: 6px 8px; color: #333;">' + info.basic.lastModified + '</td></tr>';
+			html += '<tr style="background-color: #f8f9fa;"><td style="padding: 6px 8px; font-weight: 600; color: #555;">Extension</td><td style="padding: 6px 8px; color: #333;"><code style="background-color: #f1f1f1; padding: 2px 6px; border-radius: 3px; font-family: monospace;">' + info.basic.extension + '</code></td></tr>';
+			html += '<tr><td style="padding: 6px 8px; font-weight: 600; color: #555;">MIME Type</td><td style="padding: 6px 8px; color: #333;"><code style="background-color: #f1f1f1; padding: 2px 6px; border-radius: 3px; font-family: monospace;">' + info.basic.type + '</code></td></tr>';
+			// Add CRC32 hash if available
+			if (currentFileHash) {
+				html += '<tr style="background-color: #f8f9fa;" data-hash-row><td style="padding: 6px 8px; font-weight: 600; color: #555;">CRC32 Hash</td><td style="padding: 6px 8px; color: #333;"><code style="background-color: #f1f1f1; padding: 2px 6px; border-radius: 3px; font-family: monospace; font-size: 0.9em;">' + currentFileHash + '</code> <span style="color: #666; font-size: 0.85em;">(for integrity verification)</span></td></tr>';
+			} else {
+				html += '<tr style="background-color: #f8f9fa;" data-hash-row><td style="padding: 6px 8px; font-weight: 600; color: #555;">CRC32 Hash</td><td style="padding: 6px 8px; color: #333;"><span style="color: #666; font-style: italic;">Calculating...</span></td></tr>';
+			}
+			html += '</table></div></div>';
+			
+			// Format-specific information
+			if (info.format) {
+				html += '<div style="margin-bottom: 15px;"><strong style="color: #0066cc;">Format:</strong> ' + info.format + '</div>';
+			}
+			
+			// HFE v1 information (collapsible, closed by default)
+			if (info.hfe) {
+				var hfeInfoId = 'hfe-info-' + Date.now();
+				html += '<div style="margin-bottom: 15px; border-left: 4px solid #0066cc; border-radius: 4px; background-color: #f9f9f9;">';
+				html += '<button onclick="toggleSection(\'' + hfeInfoId + '\')" style="width: 100%; text-align: left; padding: 12px; background-color: #e8f4f8; border: none; border-radius: 4px; cursor: pointer; font-size: 1.1em; font-weight: 600; color: #0066cc; display: flex; align-items: center; gap: 8px;">';
+				html += '<span class="toggle-icon" style="font-size: 0.8em;">▶</span> HFE v1 Header Information';
+				html += '</button>';
+				html += '<div id="' + hfeInfoId + '" style="padding: 12px; display: none;"><ul style="margin: 5px 0; padding-left: 20px;">';
+				html += '<li>Signature: ' + info.hfe.signature + '</li>';
+				html += '<li>Format Revision: ' + info.hfe.formatRevision + '</li>';
+				html += '<li>Number of Tracks: ' + info.hfe.numberOfTrack + '</li>';
+				html += '<li>Number of Sides: ' + info.hfe.numberOfSide + '</li>';
+				html += '<li>Track Encoding: ' + info.hfe.trackEncoding + ' (' + info.hfe.trackEncodingName + ')</li>';
+				html += '<li>Bit Rate: ' + info.hfe.bitRate + ' bps</li>';
+				html += '<li>Floppy RPM: ' + info.hfe.floppyRPM + '</li>';
+				html += '<li>Interface Mode: ' + info.hfe.floppyInterfaceMode + ' (' + info.hfe.interfaceModeName + ')</li>';
+				html += '<li>Write Protected: ' + (info.hfe.writeProtected ? 'Yes' : 'No') + '</li>';
+				html += '<li>Write Allowed: ' + (info.hfe.writeAllowed ? 'Yes' : 'No') + '</li>';
+				html += '<li>Single Step: ' + (info.hfe.singleStep ? 'Yes' : 'No') + '</li>';
+				html += '<li>Track 0 Side 0 Encoding: ' + info.hfe.track0s0Encoding + (info.hfe.track0s0AltEncoding ? ' (Alt: ' + info.hfe.track0s0AltEncoding + ')' : '') + '</li>';
+				html += '<li>Track 0 Side 1 Encoding: ' + info.hfe.track0s1Encoding + (info.hfe.track0s1AltEncoding ? ' (Alt: ' + info.hfe.track0s1AltEncoding + ')' : '') + '</li>';
+				html += '<li>Track List Offset: 0x' + info.hfe.trackListOffset.toString(16).toUpperCase() + '</li>';
+				if (info.hfe.estimatedCapacityFormatted) {
+					html += '<li>Estimated Capacity: ' + info.hfe.estimatedCapacityFormatted + '</li>';
+				}
+				html += '</ul></div></div>';
+			}
+			
+			// StreamHFE information (collapsible, closed by default)
+			if (info.streamhfe) {
+				var streamhfeInfoId = 'streamhfe-info-' + Date.now();
+				html += '<div style="margin-bottom: 15px; border-left: 4px solid #0066cc; border-radius: 4px; background-color: #f9f9f9;">';
+				html += '<button onclick="toggleSection(\'' + streamhfeInfoId + '\')" style="width: 100%; text-align: left; padding: 12px; background-color: #e8f4f8; border: none; border-radius: 4px; cursor: pointer; font-size: 1.1em; font-weight: 600; color: #0066cc; display: flex; align-items: center; gap: 8px;">';
+				html += '<span class="toggle-icon" style="font-size: 0.8em;">▶</span> StreamHFE Header Information';
+				html += '</button>';
+				html += '<div id="' + streamhfeInfoId + '" style="padding: 12px; display: none;"><ul style="margin: 5px 0; padding-left: 20px;">';
+				html += '<li>Signature: ' + info.streamhfe.signature + '</li>';
+				html += '<li>Format Revision: ' + info.streamhfe.formatRevision + '</li>';
+				html += '<li>Flags: 0x' + info.streamhfe.flags.toString(16).toUpperCase() + 
+						(info.streamhfe.isSingleSide ? ' (Single Side)' : '') +
+						(info.streamhfe.isDoubleStep ? ' (Double Step)' : '') + '</li>';
+				html += '<li>Number of Tracks: ' + info.streamhfe.numberOfTrack + '</li>';
+				html += '<li>Number of Sides: ' + info.streamhfe.numberOfSide + '</li>';
+				html += '<li>Bits Period: ' + info.streamhfe.bitsPeriod + ' ps</li>';
+				html += '<li>Sampling Rate: ' + info.streamhfe.samplingRateFormatted + ' (' + info.streamhfe.samplingRate.toFixed(0) + ' Hz)</li>';
+				html += '<li>Interface Mode: ' + info.streamhfe.floppyInterfaceMode + ' (' + info.streamhfe.interfaceModeName + ')</li>';
+				html += '<li>Index Array Offset: 0x' + info.streamhfe.indexArrayOffset.toString(16).toUpperCase() + '</li>';
+				html += '<li>Track List Offset: 0x' + info.streamhfe.trackListOffset.toString(16).toUpperCase() + '</li>';
+				html += '<li>Track Data Offset: 0x' + info.streamhfe.trackDataOffset.toString(16).toUpperCase() + '</li>';
+				if (info.streamhfe.internalName) {
+					html += '<li>Internal Name: ' + info.streamhfe.internalName + '</li>';
+				}
+				if (info.streamhfe.internalDate) {
+					html += '<li>Internal Date: ' + info.streamhfe.internalDate + '</li>';
+				}
+				html += '</ul></div></div>';
+			}
+			
+			// Raw image information (collapsible, closed by default)
+			if (info.raw) {
+				var rawInfoId = 'raw-info-' + Date.now();
+				html += '<div style="margin-bottom: 15px; border-left: 4px solid #0066cc; border-radius: 4px; background-color: #f9f9f9;">';
+				html += '<button onclick="toggleSection(\'' + rawInfoId + '\')" style="width: 100%; text-align: left; padding: 12px; background-color: #e8f4f8; border: none; border-radius: 4px; cursor: pointer; font-size: 1.1em; font-weight: 600; color: #0066cc; display: flex; align-items: center; gap: 8px;">';
+				html += '<span class="toggle-icon" style="font-size: 0.8em;">▶</span> Raw Image Information';
+				html += '</button>';
+				html += '<div id="' + rawInfoId + '" style="padding: 12px; display: none;">';
+				
+				// Main properties in a table
+				html += '<table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 0.95em;">';
+				html += '<tr><td style="padding: 6px 8px; width: 40%; font-weight: 600; color: #555;">File Size:</td><td style="padding: 6px 8px; color: #333;">' + formatFileSize(info.raw.fileSize) + '</td></tr>';
+				if (info.raw.possibleFormats.length > 0) {
+					html += '<tr><td style="padding: 6px 8px; font-weight: 600; color: #555;">Possible Formats:</td><td style="padding: 6px 8px; color: #333;">' + info.raw.possibleFormats.join(', ') + '</td></tr>';
+				}
+				if (info.raw.hasBootSector) {
+					html += '<tr><td style="padding: 6px 8px; font-weight: 600; color: #555;">Boot Sector:</td><td style="padding: 6px 8px; color: #28a745;"><span style="background-color: #d4edda; padding: 2px 8px; border-radius: 3px; font-size: 0.9em;">✓ Present</span> <span style="color: #666; font-size: 0.9em;">(FAT filesystem detected)</span></td></tr>';
+				}
+				html += '</table>';
+				
+				// FAT Filesystem Information in a separate collapsible section (closed by default)
+				if (info.raw.fat) {
+					var fatInfoId = 'fat-info-' + Date.now();
+					html += '<div style="margin-top: 10px; border: 1px solid #ddd; border-radius: 4px; background-color: #fff;">';
+					html += '<button onclick="toggleSection(\'' + fatInfoId + '\')" style="width: 100%; text-align: left; padding: 10px; background-color: #f0f0f0; border: none; border-radius: 4px; cursor: pointer; font-size: 1em; font-weight: 600; color: #0066cc; display: flex; align-items: center; gap: 8px;">';
+					html += '<span class="toggle-icon" style="font-size: 0.8em;">▶</span> FAT Filesystem Information';
+					html += '</button>';
+					html += '<div id="' + fatInfoId + '" style="padding: 12px; display: none;">';
+					html += '<table style="width: 100%; border-collapse: collapse; font-size: 0.9em;">';
+					html += '<tr style="background-color: #f8f9fa;"><td style="padding: 6px 8px; width: 45%; font-weight: 600; color: #555; border-bottom: 1px solid #e9ecef;">Bytes per Sector</td><td style="padding: 6px 8px; color: #333; border-bottom: 1px solid #e9ecef;">' + info.raw.fat.bytesPerSector + '</td></tr>';
+					html += '<tr><td style="padding: 6px 8px; font-weight: 600; color: #555; border-bottom: 1px solid #e9ecef;">Sectors per Cluster</td><td style="padding: 6px 8px; color: #333; border-bottom: 1px solid #e9ecef;">' + info.raw.fat.sectorsPerCluster + '</td></tr>';
+					html += '<tr style="background-color: #f8f9fa;"><td style="padding: 6px 8px; font-weight: 600; color: #555; border-bottom: 1px solid #e9ecef;">Reserved Sectors</td><td style="padding: 6px 8px; color: #333; border-bottom: 1px solid #e9ecef;">' + info.raw.fat.reservedSectors + '</td></tr>';
+					html += '<tr><td style="padding: 6px 8px; font-weight: 600; color: #555; border-bottom: 1px solid #e9ecef;">Number of FATs</td><td style="padding: 6px 8px; color: #333; border-bottom: 1px solid #e9ecef;">' + info.raw.fat.numberOfFATs + '</td></tr>';
+					html += '<tr style="background-color: #f8f9fa;"><td style="padding: 6px 8px; font-weight: 600; color: #555; border-bottom: 1px solid #e9ecef;">Root Directory Entries</td><td style="padding: 6px 8px; color: #333; border-bottom: 1px solid #e9ecef;">' + info.raw.fat.rootEntries + '</td></tr>';
+					html += '<tr><td style="padding: 6px 8px; font-weight: 600; color: #555; border-bottom: 1px solid #e9ecef;">Total Sectors</td><td style="padding: 6px 8px; color: #333; border-bottom: 1px solid #e9ecef;">' + info.raw.fat.totalSectors + '</td></tr>';
+					html += '<tr style="background-color: #f8f9fa;"><td style="padding: 6px 8px; font-weight: 600; color: #555; border-bottom: 1px solid #e9ecef;">Media Descriptor</td><td style="padding: 6px 8px; color: #333; border-bottom: 1px solid #e9ecef;"><code style="background-color: #f1f1f1; padding: 2px 6px; border-radius: 3px; font-family: monospace;">' + info.raw.fat.mediaDescriptor + '</code></td></tr>';
+					html += '<tr><td style="padding: 6px 8px; font-weight: 600; color: #555; border-bottom: 1px solid #e9ecef;">Sectors per FAT</td><td style="padding: 6px 8px; color: #333; border-bottom: 1px solid #e9ecef;">' + info.raw.fat.sectorsPerFAT + '</td></tr>';
+					html += '<tr style="background-color: #f8f9fa;"><td style="padding: 6px 8px; font-weight: 600; color: #555; border-bottom: 1px solid #e9ecef;">Sectors per Track</td><td style="padding: 6px 8px; color: #333; border-bottom: 1px solid #e9ecef;">' + info.raw.fat.sectorsPerTrack + '</td></tr>';
+					html += '<tr><td style="padding: 6px 8px; font-weight: 600; color: #555; border-bottom: 1px solid #e9ecef;">Number of Heads</td><td style="padding: 6px 8px; color: #333; border-bottom: 1px solid #e9ecef;">' + info.raw.fat.numberOfHeads + '</td></tr>';
+					html += '<tr style="background-color: #f8f9fa;"><td style="padding: 6px 8px; font-weight: 600; color: #555;">Number of Tracks</td><td style="padding: 6px 8px; color: #333;">' + info.raw.fat.numberOfTracks + '</td></tr>';
+					if (info.raw.fat.volumeLabel) {
+						html += '<tr><td style="padding: 6px 8px; font-weight: 600; color: #555; border-top: 2px solid #ddd; padding-top: 10px;">Volume Label</td><td style="padding: 6px 8px; color: #333; border-top: 2px solid #ddd; padding-top: 10px;"><strong>' + info.raw.fat.volumeLabel + '</strong></td></tr>';
+					}
+					html += '</table>';
+					html += '</div></div>';
+				}
+				html += '</div></div>';
+			}
+			
+			// ADF information (collapsible, closed by default)
+			if (info.adf) {
+				var adfInfoId = 'adf-info-' + Date.now();
+				html += '<div style="margin-bottom: 15px; border-left: 4px solid #0066cc; border-radius: 4px; background-color: #f9f9f9;">';
+				html += '<button onclick="toggleSection(\'' + adfInfoId + '\')" style="width: 100%; text-align: left; padding: 12px; background-color: #e8f4f8; border: none; border-radius: 4px; cursor: pointer; font-size: 1.1em; font-weight: 600; color: #0066cc; display: flex; align-items: center; gap: 8px;">';
+				html += '<span class="toggle-icon" style="font-size: 0.8em;">▶</span> ADF Information';
+				html += '</button>';
+				html += '<div id="' + adfInfoId + '" style="padding: 12px; display: none;"><ul style="margin: 5px 0; padding-left: 20px;">';
+				html += '<li>Disk Type: ' + (info.adf.isDD ? 'DD (Double Density)' : (info.adf.isHD ? 'HD (High Density)' : 'Unknown')) + '</li>';
+				if (info.adf.sectorsPerTrack) {
+					html += '<li>Sectors per Track: ' + info.adf.sectorsPerTrack + '</li>';
+				}
+				html += '<li>Sides: ' + info.adf.sides + '</li>';
+				html += '<li>Tracks: ' + info.adf.tracks + '</li>';
+				html += '<li>Total Blocks: ' + info.adf.totalBlocks + '</li>';
+				html += '</ul></div></div>';
+			}
+			
+			html += '</div>';
+			
+			fileInfo.innerHTML = html;
+			
+			// Call callback if provided
+			if (callback) {
+				callback(info);
+			}
+		}
+		
+		// Function to convert file to HFE format if needed
+		function convertFileToHFE(filename, callback) {
+			var fileExtension = filename.toLowerCase().split('.').pop();
+			var needsConversion = (fileExtension !== 'hfe' && fileExtension !== 'streamhfe');
+			
+			if (!needsConversion) {
+				// No conversion needed, but still verify file exists
+				var filePath = "/home/pauline/Drives_Simulation/" + filename;
+				var escapedFilePath = escapeFilePath(filePath);
+				var checkCmd = "system \"test -f " + escapedFilePath + " && echo 'FILE_EXISTS:' || echo 'FILE_NOT_FOUND:'\" 2>&1\n";
+				var originalHandler = ws.onmessage;
+				var found = false;
+				var checkHandler = function(evt) {
+					var message = evt.data;
+					
+					if (originalHandler) {
+						originalHandler.call(ws, evt);
+					}
+					
+					// Ignore execution messages
+					if (message.indexOf('Executing:') !== -1 || message.indexOf('Command completed') !== -1) {
+						return;
+					}
+					
+					var trimmedMessage = message.trim();
+					if (!found) {
+						if (trimmedMessage === 'FILE_NOT_FOUND:' || trimmedMessage.indexOf('FILE_NOT_FOUND:') === 0 || (message.indexOf('FILE_NOT_FOUND:') !== -1 && message.indexOf('Executing:') === -1)) {
+							found = true;
+							ws.onmessage = originalHandler;
+							var fileInfo = document.getElementById('file-info');
+							if (fileInfo) {
+								var currentHtml = fileInfo.innerHTML;
+								var de10IP = getDE10IP();
+								var sambaPath = getSambaPath();
+								fileInfo.innerHTML = currentHtml + '<br><span style="color: red;">❌ File not found on DE10-nano. Please upload the file to: <strong>' + sambaPath + '</strong></span>';
+							}
+							if (callback) callback(null, false);
+						} else if (trimmedMessage === 'FILE_EXISTS:' || trimmedMessage.indexOf('FILE_EXISTS:') === 0 || (message.indexOf('FILE_EXISTS:') !== -1 && message.indexOf('Executing:') === -1 && message.indexOf('FILE_NOT_FOUND:') === -1)) {
+							found = true;
+							ws.onmessage = originalHandler;
+							// File exists, no conversion needed
+							if (callback) callback(filename, false);
+						}
+					}
+				};
+				
+				ws.onmessage = checkHandler;
+				ws.send(checkCmd);
+				
+				setTimeout(function() {
+					if (!found && ws.onmessage === checkHandler) {
+						found = true;
+						ws.onmessage = originalHandler;
+						var fileInfo = document.getElementById('file-info');
+						if (fileInfo) {
+							var currentHtml = fileInfo.innerHTML;
+							var de10IP = getDE10IP();
+							var sambaPath = getSambaPath();
+							fileInfo.innerHTML = currentHtml + '<br><span style="color: red;">❌ File not found on DE10-nano. Please upload the file to: <strong>' + sambaPath + '</strong></span>';
+						}
+						if (callback) callback(null, false);
+					}
+				}, 3000);
+				return;
+			}
+			
+			// Generate target filename
+			var targetFilename = filename.replace(/\.[^/.]+$/, '') + '.hfe';
+			var sourcePath = "/home/pauline/Drives_Simulation/" + filename;
+			var targetPath = "/home/pauline/Drives_Simulation/" + targetFilename;
+			
+			// First, check if source file exists
+			var escapedSourcePath = escapeFilePath(sourcePath);
+			var checkSourceCmd = "system \"test -f " + escapedSourcePath + " && echo 'SOURCE_EXISTS:' || echo 'SOURCE_NOT_FOUND:'\" 2>&1\n";
+			var originalHandler = ws.onmessage;
+			var sourceFound = false;
+			var sourceCheckHandler = function(evt) {
+				var message = evt.data;
+				
+				if (originalHandler) {
+					originalHandler.call(ws, evt);
+				}
+				
+				// Ignore execution messages
+				if (message.indexOf('Executing:') !== -1 || message.indexOf('Command completed') !== -1) {
+					return;
+				}
+				
+				var trimmedMessage = message.trim();
+				if (!sourceFound) {
+					if (trimmedMessage === 'SOURCE_NOT_FOUND:' || trimmedMessage.indexOf('SOURCE_NOT_FOUND:') === 0 || (message.indexOf('SOURCE_NOT_FOUND:') !== -1 && message.indexOf('Executing:') === -1)) {
+						sourceFound = true;
+						ws.onmessage = originalHandler;
+						var fileInfo = document.getElementById('file-info');
+						if (fileInfo) {
+							var currentHtml = fileInfo.innerHTML;
+							var de10IP = getDE10IP();
+							var sambaPath = getSambaPath();
+							fileInfo.innerHTML = currentHtml + '<br><span style="color: red;">❌ Source file not found on DE10-nano. Please upload the file to: <strong>' + sambaPath + '</strong></span>';
+						}
+						if (callback) callback(null, false);
+					} else if (trimmedMessage === 'SOURCE_EXISTS:' || trimmedMessage.indexOf('SOURCE_EXISTS:') === 0 || (message.indexOf('SOURCE_EXISTS:') !== -1 && message.indexOf('Executing:') === -1 && message.indexOf('SOURCE_NOT_FOUND:') === -1)) {
+						sourceFound = true;
+						ws.onmessage = originalHandler;
+						// Source file exists, now check if converted file exists
+						checkConvertedFileExists(targetPath, targetFilename, sourcePath, callback);
+					}
+				}
+			};
+			
+			ws.onmessage = sourceCheckHandler;
+			ws.send(checkSourceCmd);
+			
+			// Timeout for source file check
+			setTimeout(function() {
+				if (!sourceFound && ws.onmessage === sourceCheckHandler) {
+					sourceFound = true;
+					ws.onmessage = originalHandler;
+					var fileInfo = document.getElementById('file-info');
+					if (fileInfo) {
+						var currentHtml = fileInfo.innerHTML;
+						var de10IP = getDE10IP();
+						var sambaPath = getSambaPath();
+						fileInfo.innerHTML = currentHtml + '<br><span style="color: red;">❌ Source file not found on DE10-nano. Please upload the file to: <strong>' + sambaPath + '</strong></span>';
+					}
+					if (callback) callback(null, false);
+				}
+			}, 3000);
+		}
+		
+		// Helper function to check if converted file exists
+		function checkConvertedFileExists(targetPath, targetFilename, sourcePath, callback) {
+			var escapedTargetPath = escapeFilePath(targetPath);
+			var checkCmd = "system \"test -f " + escapedTargetPath + " && echo 'EXISTS:' || echo 'NOT_EXISTS:'\" 2>&1\n";
+			var originalHandler = ws.onmessage;
+			var found = false;
+			var checkHandler = function(evt) {
+				var message = evt.data;
+				
+				if (originalHandler) {
+					originalHandler.call(ws, evt);
+				}
+				
+				// Ignore execution messages - only process actual result lines
+				if (message.indexOf('Executing:') !== -1 || message.indexOf('Command completed') !== -1) {
+					return; // Skip execution messages
+				}
+				
+				// Check for file existence result (must be standalone, not in execution message)
+				// IMPORTANT: Check NOT_EXISTS first to avoid false positive (NOT_EXISTS contains "EXISTS")
+				var trimmedMessage = message.trim();
+				if (!found) {
+					// Check for NOT_EXISTS first (more specific)
+					if (trimmedMessage === 'NOT_EXISTS:' || trimmedMessage.indexOf('NOT_EXISTS:') === 0 || (message.indexOf('NOT_EXISTS:') !== -1 && message.indexOf('Executing:') === -1 && message.indexOf('NOT_EXISTS:') < message.indexOf('EXISTS:'))) {
+						found = true;
+						ws.onmessage = originalHandler;
+						// Need to convert
+						performConversion(sourcePath, targetPath, targetFilename, callback);
+					} else if (trimmedMessage === 'EXISTS:' || trimmedMessage.indexOf('EXISTS:') === 0 || (message.indexOf('EXISTS:') !== -1 && message.indexOf('Executing:') === -1 && message.indexOf('NOT_EXISTS:') === -1)) {
+						found = true;
+						ws.onmessage = originalHandler;
+						// File already converted
+						if (callback) callback(targetFilename, false);
+					}
+				}
+			};
+			
+			ws.onmessage = checkHandler;
+			ws.send(checkCmd);
+			
+			// Timeout - if no response, assume conversion needed
+			setTimeout(function() {
+				if (!found && ws.onmessage === checkHandler) {
+					found = true;
+					ws.onmessage = originalHandler;
+					// Assume conversion needed
+					performConversion(sourcePath, targetPath, targetFilename, callback);
+				}
+			}, 3000);
+		}
+		
+		// Function to perform file conversion
+		function performConversion(sourcePath, targetPath, targetFilename, callback) {
+			var fileInfo = document.getElementById('file-info');
+			var log = document.getElementById("taLog");
+			
+			// Update UI
+			if (fileInfo) {
+				var currentHtml = fileInfo.innerHTML;
+				fileInfo.innerHTML = currentHtml + '<br><span style="color: #0066cc;">🔄 Converting to .hfe format...</span>';
+			}
+			
+			if (log) {
+				log.value += ("Converting file: " + sourcePath + " to " + targetPath + "\n");
+				scrollConsoleToBottom();
+			}
+			
+			// Use hxcfe to convert
+			var escapedSourcePath = escapeFilePath(sourcePath);
+			var escapedTargetPath = escapeFilePath(targetPath);
+			var convertCmd = "system \"hxcfe -finput:" + escapedSourcePath + " -foutput:" + escapedTargetPath + " -conv:HXC_STREAMHFE 2>&1\"\n";
+			
+			var originalHandler = ws.onmessage;
+			var convertHandler = function(evt) {
+				var message = evt.data;
+				
+				if (originalHandler) {
+					originalHandler.call(ws, evt);
+				}
+				
+				// Check for conversion completion (hxcfe usually outputs status)
+				// Check for specific error messages that indicate file not found
+				if (message.indexOf('Cannot open') !== -1 || message.indexOf('cannot open') !== -1 || 
+				    message.indexOf('No such file') !== -1 || message.indexOf('not found') !== -1 ||
+				    (message.indexOf('Stopping HxCFloppyEmulator') !== -1 && message.indexOf('Checking') !== -1)) {
+					ws.onmessage = originalHandler;
+					if (fileInfo) {
+						var currentHtml = fileInfo.innerHTML;
+						var de10IP = getDE10IP();
+						var sambaPath = getSambaPath();
+						fileInfo.innerHTML = currentHtml.replace('🔄 Converting to .hfe format...', '<span style="color: red;">❌ Source file not found. Please upload the file to: <strong>' + sambaPath + '</strong></span>');
+					}
+					if (callback) callback(null, true);
+					return;
+				}
+				
+				if (message.indexOf('error') !== -1 || message.indexOf('Error') !== -1 || message.indexOf('ERROR') !== -1) {
+					// Check if it's a real error or just a warning
+					if (message.toLowerCase().indexOf('file already exists') === -1 && 
+					    message.toLowerCase().indexOf('warning') === -1) {
+						ws.onmessage = originalHandler;
+						if (fileInfo) {
+							var currentHtml = fileInfo.innerHTML;
+							fileInfo.innerHTML = currentHtml.replace('🔄 Converting to .hfe format...', '<span style="color: red;">❌ Conversion error. Check console for details.</span>');
+						}
+						if (callback) callback(null, true);
+						return;
+					}
+				}
+				
+				// Check if conversion completed (hxcfe typically finishes with success message or newline)
+				// We'll use a timeout approach instead
+			};
+			
+			ws.onmessage = convertHandler;
+			ws.send(convertCmd);
+			
+			// Wait for conversion to complete (hxcfe conversion can take a few seconds)
+			// Use at least 10 seconds timeout for conversion
+			setTimeout(function() {
+				if (ws.onmessage === convertHandler) {
+					ws.onmessage = originalHandler;
+					
+					// Verify converted file exists
+					var escapedTargetPath = escapeFilePath(targetPath);
+					var verifyCmd = "system \"test -f " + escapedTargetPath + " && echo 'CONVERSION_OK:' || echo 'CONVERSION_FAILED:'\" 2>&1\n";
+					var verifyFound = false;
+					var verifyHandler = function(evt) {
+						var msg = evt.data;
+						
+						if (originalHandler) {
+							originalHandler.call(ws, evt);
+						}
+						
+						if ((msg.indexOf('CONVERSION_OK:') !== -1 || msg.indexOf('CONVERSION_OK') !== -1) && !verifyFound) {
+							verifyFound = true;
+							ws.onmessage = originalHandler;
+							if (fileInfo) {
+								var currentHtml = fileInfo.innerHTML;
+								fileInfo.innerHTML = currentHtml.replace('🔄 Converting to .hfe format...', '<span style="color: green;">✅ Conversion completed: ' + targetFilename + '</span>');
+							}
+							if (callback) callback(targetFilename, true);
+						} else if ((msg.indexOf('CONVERSION_FAILED:') !== -1 || msg.indexOf('CONVERSION_FAILED') !== -1) && !verifyFound) {
+							verifyFound = true;
+							ws.onmessage = originalHandler;
+							if (fileInfo) {
+								var currentHtml = fileInfo.innerHTML;
+								var de10IP = getDE10IP();
+								var sambaPath = getSambaPath();
+								fileInfo.innerHTML = currentHtml.replace('🔄 Converting to .hfe format...', '<span style="color: red;">❌ Conversion failed. Source file may be missing. Please upload the file to: <strong>' + sambaPath + '</strong></span>');
+							}
+							if (callback) callback(null, true);
+						}
+					};
+					
+					ws.onmessage = verifyHandler;
+					ws.send(verifyCmd);
+					
+					setTimeout(function() {
+						if (!verifyFound && ws.onmessage === verifyHandler) {
+							verifyFound = true;
+							ws.onmessage = originalHandler;
+							// Final check: verify file exists one more time
+							var finalCheckCmd = "system \"test -f " + escapedTargetPath + " && echo 'FILE_EXISTS' || echo 'FILE_NOT_FOUND'\" 2>&1\n";
+							var finalCheckFound = false;
+							var finalCheckHandler = function(evt) {
+								var finalMsg = evt.data;
+								if (originalHandler) {
+									originalHandler.call(ws, evt);
+								}
+								if (finalMsg.indexOf('FILE_EXISTS') !== -1 && !finalCheckFound) {
+									finalCheckFound = true;
+									ws.onmessage = originalHandler;
+									if (fileInfo) {
+										var currentHtml = fileInfo.innerHTML;
+										fileInfo.innerHTML = currentHtml.replace('🔄 Converting to .hfe format...', '<span style="color: green;">✅ Conversion completed: ' + targetFilename + '</span>');
+									}
+									if (callback) callback(targetFilename, true);
+								} else if (finalMsg.indexOf('FILE_NOT_FOUND') !== -1 && !finalCheckFound) {
+									finalCheckFound = true;
+									ws.onmessage = originalHandler;
+									if (fileInfo) {
+										var currentHtml = fileInfo.innerHTML;
+										var de10IP = getDE10IP();
+										var sambaPath = getSambaPath();
+										fileInfo.innerHTML = currentHtml.replace('🔄 Converting to .hfe format...', '<span style="color: red;">❌ Conversion failed. File not found after conversion. Please upload the source file to: <strong>' + sambaPath + '</strong></span>');
+									}
+									if (callback) callback(null, true);
+								}
+							};
+							ws.onmessage = finalCheckHandler;
+							ws.send(finalCheckCmd);
+							setTimeout(function() {
+								if (!finalCheckFound && ws.onmessage === finalCheckHandler) {
+									ws.onmessage = originalHandler;
+									// Last resort: assume failure
+									if (callback) callback(null, true);
+								}
+							}, 2000);
+						}
+					}, 3000);
+				}
+			}, 10000); // Wait 10 seconds for conversion
+		}
+		
+		// Function to start simulation from selected file
+		function startSimulationFromFile() {
+			// Check if a file is selected
+			if (!currentSimulationFile) {
+				alert('Please select a file first by dragging and dropping or clicking to select.');
+				return;
+			}
+			
+			// Check WebSocket connection
+			if (typeof ws === 'undefined' || !ws || ws.readyState !== WebSocket.OPEN) {
+				alert('WebSocket connection not established. Please wait for connection.');
+				return;
+			}
+			
+			var fileInfo = document.getElementById('file-info');
+			var btStart = document.getElementById('btStartSimulation');
+			
+			// Disable button during process
+			if (btStart) {
+				btStart.disabled = true;
+				btStart.value = 'Starting...';
+			}
+			
+			// Convert file to HFE if needed, then start simulation
+			convertFileToHFE(currentSimulationFile, function(convertedFilename, wasConverted) {
+				if (!convertedFilename) {
+					if (btStart) {
+						btStart.disabled = false;
+						btStart.value = 'Start Simulation';
+					}
+					var de10IP = getDE10IP();
+					var sambaPath = getSambaPath();
+					alert('❌ Cannot start simulation: File not found on DE10-nano.\n\nPlease upload the file to:\n' + sambaPath + '\n\nThen try again.');
+					return;
+				}
+				
+				var filepath = "/home/pauline/Drives_Simulation/" + convertedFilename;
+				
+				// Build the pauline command with validated parameters
+				// Escape the filepath properly for shell (handles spaces and special characters)
+				// Parameters validated: selsrc:9, motsrc:12, led1src:17, led2src:24
+				var escapedPath = escapeFilePath(filepath);
+				var driveNum = currentDrive || 0;
+				var cmd = "pauline -reset -load:" + escapedPath + " -drive:" + driveNum + " -pin34mode:6 -pin02mode:1 -selsrc:9 -motsrc:12 -led1src:17 -led2src:24 -enabledrive";
+				
+				// Send via system command
+				var txt = "system \"" + cmd + "\" 2>&1\n";
+				
+				// Helper function to mark simulation as started (updates button and UI)
+				function markSimulationStarted() {
+					pendingSimulationStart = false;
+					ws.onmessage = originalHandler;
+					
+					var btStart = document.getElementById('btStartSimulation');
+					if (btStart) {
+						btStart.disabled = false;
+						btStart.value = 'Start Simulation';
+						btStart.classList.add('simulation-running');
+					}
+					
+					simulationRunning = true;
+					currentDrive = driveNum;
+					
+					// Show swap and eject buttons now that simulation is running
+					var btSwap = document.getElementById('btSwapDisk');
+					if (btSwap && currentSimulationFile) {
+						btSwap.style.display = 'inline-block';
+					}
+					
+					var btEject = document.getElementById('btEjectDisk');
+					if (btEject) {
+						btEject.style.display = 'inline-block';
+					}
+				}
+				
+				// Set up handler to detect successful simulation start
+				pendingSimulationStart = true;
+				var originalHandler = ws.onmessage;
+				var simulationStartHandler = function(evt) {
+					var message = evt.data;
+					
+					// Call original handler first
+					if (originalHandler) {
+						originalHandler.call(ws, evt);
+					}
+					
+					if (!pendingSimulationStart) return;
+					
+					// Check for errors first
+					if (message.indexOf('Cannot open') !== -1) {
+						// Reset button on error
+						pendingSimulationStart = false;
+						ws.onmessage = originalHandler;
+						var btStart = document.getElementById('btStartSimulation');
+						if (btStart) {
+							btStart.disabled = false;
+							btStart.value = 'Start Simulation';
+							btStart.classList.remove('simulation-running');
+						}
+						return;
+					}
+					
+					// Check for successful simulation start
+					// Look for "Stream HFE Load" or "Drive enabled" messages indicating success
+					if (message.indexOf('Stream HFE Load') !== -1 ||
+					    message.indexOf('Drive enabled') !== -1 ||
+					    (message.indexOf('Command completed successfully') !== -1 && message.indexOf('exit code: 0') !== -1)) {
+						markSimulationStarted();
+					}
+				};
+				
+				ws.onmessage = simulationStartHandler;
+				
+				// Timeout fallback: if no success message after 5 seconds, assume success anyway
+				setTimeout(function() {
+					if (pendingSimulationStart) {
+						markSimulationStarted();
+					}
+				}, 5000);
+				
+				// Send command
+				ws.send(txt);
+				
+				// Log to console
+				var log = document.getElementById("taLog");
+				if (log) {
+					log.value += ("Starting simulation with file: " + convertedFilename + "\n");
+					if (wasConverted) {
+						log.value += ("File was converted from: " + currentSimulationFile + "\n");
+					}
+					log.value += ("File path: " + filepath + "\n");
+					log.value += ("Send: " + txt + "\n");
+					scrollConsoleToBottom();
+				}
+				
+				// Update file info
+				if (fileInfo) {
+					var currentHtml = fileInfo.innerHTML;
+					fileInfo.innerHTML = currentHtml + '<br><span style="color: green;">✅ Simulation started successfully</span>';
+				}
+			});
+		}
+		
+		// Function to swap disk (load new disk)
+		// Function to eject disk and stop simulation
+		function ejectDisk() {
+			// Check WebSocket connection
+			if (typeof ws === 'undefined' || !ws || ws.readyState !== WebSocket.OPEN) {
+				alert('WebSocket connection not established. Please wait for connection.');
+				return;
+			}
+			
+			// Show short warning message
+			var saveFirst = confirm('⚠️ Eject Disk\n\nData will be lost if not saved.\n\nOK=Eject  Cancel=Save first');
+			if (!saveFirst) {
+				// User wants to save first
+				saveSimulation();
+				return;
+			}
+			
+			// Send reset command to stop simulation
+			var cmd = "pauline -reset";
+			var txt = "system \"" + cmd + "\" 2>&1\n";
+			
+			// Update button state
+			var btEject = document.getElementById('btEjectDisk');
+			if (btEject) {
+				btEject.disabled = true;
+				btEject.value = 'Ejecting...';
+			}
+			
+			// Send command
+			ws.send(txt);
+			
+			// Reset UI and state after a short delay (to allow command to be sent)
+			setTimeout(function() {
+				// Reset simulation state
+				simulationRunning = false;
+				currentDrive = 0;
+				
+				// Reset Start Simulation button
+				var btStart = document.getElementById('btStartSimulation');
+				if (btStart) {
+					btStart.classList.remove('simulation-running');
+					btStart.value = 'Start Simulation';
+					btStart.disabled = false;
+				}
+				
+				// Hide Swap Disk, Save, and Eject buttons
+				var btSwap = document.getElementById('btSwapDisk');
+				if (btSwap) {
+					btSwap.style.display = 'none';
+				}
+				
+				var btSave = document.getElementById('btSaveSimulation');
+				if (btSave) {
+					btSave.style.display = 'none';
+				}
+				
+				if (btEject) {
+					btEject.style.display = 'none';
+					btEject.disabled = false;
+					btEject.value = 'Eject';
+				}
+				
+				// Hide swap disk selection if visible
+				var swapSelection = document.getElementById('swap-disk-selection');
+				if (swapSelection) {
+					swapSelection.style.display = 'none';
+				}
+			}, 500);
+		}
+		
+		function swapDisk() {
+			// Check if simulation is running
+			if (!simulationRunning) {
+				alert('No simulation is currently running. Please start a simulation first.');
+				return;
+			}
+			
+			// Check WebSocket connection
+			if (typeof ws === 'undefined' || !ws || ws.readyState !== WebSocket.OPEN) {
+				alert('WebSocket connection not established. Please wait for connection.');
+				return;
+			}
+			
+			// Show swap disk selection interface
+			var swapSelection = document.getElementById('swap-disk-selection');
+			var currentDriveDisplay = document.getElementById('current-drive-display');
+			var swapDriveSelect = document.getElementById('swap-drive-select');
+			
+			if (swapSelection) {
+				// Update current drive display
+				if (currentDriveDisplay) {
+					currentDriveDisplay.textContent = currentDrive;
+				}
+				// Set default drive to current drive
+				if (swapDriveSelect) {
+					swapDriveSelect.value = currentDrive;
+				}
+				swapSelection.style.display = 'block';
+			}
+			
+			// Store original file for potential restore
+			swapOriginalFile = currentSimulationFile;
+			swapOriginalFileObject = currentSimulationFileObject;
+			
+			// Clear current file to allow new selection
+			currentSimulationFile = null;
+			currentSimulationFileObject = null;
+			
+			// Show message to user
+			var fileInfo = document.getElementById('file-info');
+			if (fileInfo) {
+				fileInfo.innerHTML = '<span style="color: #856404;">⚠️ <strong>Swap Disk Mode:</strong> Please drop a new disk image file or click to select a file, then choose the target drive and click "Confirm Swap".</span>';
+			}
+		}
+		
+		// Function to confirm swap disk
+		function confirmSwapDisk() {
+			// Check if a file is selected
+			if (!currentSimulationFile) {
+				alert('Please select a file first by dragging and dropping or clicking to select.');
+				return;
+			}
+			
+			// Get selected drive
+			var swapDriveSelect = document.getElementById('swap-drive-select');
+			var newDrive = swapDriveSelect ? parseInt(swapDriveSelect.value) : currentDrive;
+			
+			// Show short warning message
+			var saveFirst = confirm('⚠️ Swap Disk\n\nData will be lost if not saved.\n\nOK=Continue  Cancel=Save first');
+			if (!saveFirst) {
+				// User wants to save first
+				saveSimulation();
+				return;
+			}
+			
+			var fileInfo = document.getElementById('file-info');
+			var btSwap = document.getElementById('btSwapDisk');
+			var swapSelection = document.getElementById('swap-disk-selection');
+			
+			// Hide swap selection interface
+			if (swapSelection) {
+				swapSelection.style.display = 'none';
+			}
+			
+			// Disable button during process
+			if (btSwap) {
+				btSwap.disabled = true;
+				btSwap.value = 'Swapping...';
+			}
+			
+			// Determine if reset is needed (same drive = reset, different drive = no reset)
+			var needsReset = (newDrive === currentDrive);
+			
+			// Convert file to HFE if needed, then swap disk
+			convertFileToHFE(currentSimulationFile, function(convertedFilename, wasConverted) {
+				if (!convertedFilename) {
+					if (btSwap) {
+						btSwap.disabled = false;
+						btSwap.value = 'Swap Disk';
+					}
+					alert('Failed to prepare file for swap. Please check the console for details.');
+					return;
+				}
+				
+				var filepath = "/home/pauline/Drives_Simulation/" + convertedFilename;
+				
+				// Build the pauline command
+				// Reset only if same drive, no reset if different drive
+				var escapedPath = escapeFilePath(filepath);
+				var cmd = needsReset 
+					? "pauline -reset -load:" + escapedPath + " -drive:" + newDrive + " -pin34mode:6 -pin02mode:1 -selsrc:9 -motsrc:12 -led1src:17 -led2src:24 -enabledrive"
+					: "pauline -load:" + escapedPath + " -drive:" + newDrive + " -pin34mode:6 -pin02mode:1 -selsrc:9 -motsrc:12 -led1src:17 -led2src:24 -enabledrive";
+			
+			// Send via system command
+			var txt = "system \"" + cmd + "\" 2>&1\n";
+			
+			// Send command
+			ws.send(txt);
+				
+				// Update UI
+				if (btSwap) {
+					btSwap.disabled = false;
+					btSwap.value = 'Swap Disk';
+				}
+				
+				// Update current drive
+				currentDrive = newDrive;
+			
+			// Log to console
+			var log = document.getElementById("taLog");
+			if (log) {
+					log.value += ("Swapping disk with file: " + convertedFilename + " on drive " + newDrive + (needsReset ? " (with reset)" : " (no reset)") + "\n");
+					if (wasConverted) {
+						log.value += ("File was converted from: " + currentSimulationFile + "\n");
+					}
+					log.value += ("File path: " + filepath + "\n");
+				log.value += ("Send: " + txt + "\n");
+				scrollConsoleToBottom();
+			}
+				
+				// Update file info
+				if (fileInfo) {
+					var currentHtml = fileInfo.innerHTML;
+					fileInfo.innerHTML = currentHtml + '<br><span style="color: orange;">🔄 Disk swapped successfully on drive ' + newDrive + '</span>';
+				}
+			});
+		}
+		
+		// Function to cancel swap disk
+		function cancelSwapDisk() {
+			// Restore original file
+			if (swapOriginalFile) {
+				currentSimulationFile = swapOriginalFile;
+				currentSimulationFileObject = swapOriginalFileObject;
+			}
+			
+			// Hide swap selection interface
+			var swapSelection = document.getElementById('swap-disk-selection');
+			if (swapSelection) {
+				swapSelection.style.display = 'none';
+			}
+			
+			// Restore file info display
+			var fileInfo = document.getElementById('file-info');
+			if (fileInfo && currentSimulationFile) {
+				fileInfo.innerHTML = '<strong>Selected file:</strong> ' + currentSimulationFile;
+			}
+			
+			// Clear swap variables
+			swapOriginalFile = null;
+			swapOriginalFileObject = null;
+		}
+		
+		// Function to save the disk image (following the reboot button pattern)
+		function saveSimulation() {
+			// Check if a file is selected
+			if (!currentSimulationFile) {
+				alert('No file selected. Please select a file first by dragging and dropping or clicking to select.');
+				return;
+			}
+			
+			// Get the current filename from the selected file
+			var filename = currentSimulationFile;
+			var filepath = "/home/pauline/Drives_Simulation/" + filename;
+			
+			// Generate backup filename with timestamp (format: filename.backup.YYYYMMDD_HHMMSS.hfe)
+			var now = new Date();
+			var year = now.getFullYear();
+			var month = String(now.getMonth() + 1).padStart(2, '0');
+			var day = String(now.getDate()).padStart(2, '0');
+			var hours = String(now.getHours()).padStart(2, '0');
+			var minutes = String(now.getMinutes()).padStart(2, '0');
+			var seconds = String(now.getSeconds()).padStart(2, '0');
+			var timestamp = year + month + day + "_" + hours + minutes + seconds;
+			
+			// Extract base filename without extension
+			var baseFilename = filename.replace(/\.hfe$/i, '');
+			var backupFilename = baseFilename + ".backup." + timestamp + ".hfe";
+			var backupFilepath = "/home/pauline/Drives_Simulation/" + backupFilename;
+			
+			// FIRST: Ask if they want to create a backup
+			var backupMessage = "Do you want to create a backup copy before saving?\n\n";
+			backupMessage += "Backup location:\n";
+			backupMessage += backupFilepath + "\n\n";
+			backupMessage += "Backup filename: " + backupFilename + "\n\n";
+			backupMessage += "• OK: Create backup copy, then save (recommended)\n";
+			backupMessage += "• Cancel: Overwrite original directly (no backup)";
+			
+			var createBackup = confirm(backupMessage);
+			
+			// Check if user cancelled the backup question - allow complete cancellation
+			// Note: confirm() returns true for OK, false for Cancel
+			// If user clicked Cancel, we need to ask if they want to continue without backup or abort completely
+			if (createBackup === false) {
+				// User clicked Cancel on backup question - ask if they want to continue without backup or abort
+				var continueWithoutBackup = confirm("You chose not to create a backup.\n\nDo you want to continue and save without backup?\n\n• OK: Continue without backup\n• Cancel: Abort completely (nothing will happen)");
+				if (!continueWithoutBackup) {
+					// User wants to abort completely
+					return;
+				}
+				// User wants to continue without backup
+				createBackup = false;
+			}
+			
+			// SECOND: Show the warning about overwriting (final confirmation)
+			var warningMessage = "⚠️ WARNING: You are about to save the disk image.\n\n";
+			warningMessage += "This will OVERWRITE the original file if it exists!\n\n";
+			warningMessage += "Original file: " + filename + "\n";
+			warningMessage += "Location: " + filepath + "\n";
+			if (createBackup) {
+				warningMessage += "\nA backup will be created first: " + backupFilename;
+			} else {
+				warningMessage += "\n⚠️ NO BACKUP will be created - the original file will be overwritten!";
+			}
+			warningMessage += "\n\nClick OK to continue, or Cancel to abort completely.";
+			
+			if (!confirm(warningMessage)) {
+				// User cancelled - abort completely
+				return;
+			}
+			
+			// Check WebSocket connection (like reboot button)
+			if (typeof ws === 'undefined' || !ws || ws.readyState !== WebSocket.OPEN) {
+				alert('WebSocket connection not established. Please wait for connection.');
+				return;
+			}
+			
+			var commands = [];
+			var log = document.getElementById("taLog");
+			
+			// If user wants to create a backup, first copy the original
+			if (createBackup) {
+				// Create backup using cp command via SSH
+				// Use single quotes for paths with spaces
+				var backupCmd = "system cp '" + filepath + "' '" + backupFilepath + "' 2>&1\n";
+				commands.push({cmd: backupCmd, desc: "Creating backup: " + backupFilepath});
+			}
+			
+			// Then save the disk image
+			// Change to the Drives_Simulation directory first, then run pauline -save
+			// Use single quotes for the filename to avoid conflicts with outer double quotes
+			// The command will be: cd /home/pauline/Drives_Simulation && pauline -save:'filename' -drive:0
+			// Note: pauline accepts both single and double quotes for filenames with spaces
+			var saveCmd = "cd /home/pauline/Drives_Simulation && pauline -save:'" + filename + "' -drive:0";
+			var saveSystemCmd = "system \"" + saveCmd + "\" 2>&1\n";
+			commands.push({cmd: saveSystemCmd, desc: "Saving disk image: " + filename + " to " + filepath});
+			
+			// Execute commands sequentially
+			var executeNext = function(index) {
+				if (index >= commands.length) {
+					// All commands executed
+					if (log) {
+						log.value += ("\n=== Save operation completed ===\n");
+						if (createBackup) {
+							log.value += ("Backup saved to: " + backupFilepath + "\n");
+							log.value += ("Original file: " + filepath + "\n");
+						} else {
+							log.value += ("Original file saved: " + filepath + "\n");
+							log.value += ("(No backup was created)\n");
+						}
+						scrollConsoleToBottom();
+					}
+					
+					// Show completion message with backup location
+					var completionMsg = "Save operation completed!\n\n";
+					if (createBackup) {
+						completionMsg += "Backup saved to:\n" + backupFilepath + "\n\n";
+						completionMsg += "Original file saved:\n" + filepath;
+					} else {
+						completionMsg += "File saved to:\n" + filepath + "\n\n";
+						completionMsg += "(No backup was created)";
+					}
+					alert(completionMsg);
+					return;
+				}
+				
+				var command = commands[index];
+				if (log) {
+					log.value += ("\n" + command.desc + "\n");
+					log.value += ("Send: " + command.cmd);
+					scrollConsoleToBottom();
+				}
+				
+				ws.send(command.cmd);
+				
+				// Wait a bit before executing next command (500ms)
+				setTimeout(function() {
+					executeNext(index + 1);
+				}, 500);
+			};
+			
+			// Start executing commands
+			executeNext(0);
+		}
+		</script>
+
+		<hr>
+		<p class="rightalign">(C) 2025</p>
+
+	</body>
+
+</html>
+

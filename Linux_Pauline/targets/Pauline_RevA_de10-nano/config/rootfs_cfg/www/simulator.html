@@ -21,6 +21,30 @@
 		<meta name="viewport" content="width=device-width, initial-scale=0.6">
 		<script type="text/javascript" src="profile.js"></script>
 		<script type="text/javascript" src="pauline.js"></script>
+		<style>
+			body {
+				position: relative;
+				background-image: none !important;
+			}
+			body::before {
+				content: '';
+				position: fixed;
+				top: 0;
+				left: 0;
+				width: 100%;
+				height: 100%;
+				background: #ffffff url('./img/pauline_logo.png') no-repeat center center;
+				background-attachment: fixed;
+				opacity: 0;
+				transition: opacity 0.3s ease-out;
+				pointer-events: none;
+				z-index: 9999;
+			}
+			body.scrolling::before {
+				opacity: 0.3;
+				transition: opacity 0.2s ease-in;
+			}
+		</style>
 	</head>
 
 	<body onload="PaulineConnection()">
@@ -41,6 +65,8 @@
 									<td><a href="dump.html">Floppy disks dump</a></td>
 									<td><img alt="" src="img/separat.gif"></td>
 									<td><a href="simulator.html"><i>Drives simulator</i></a></td>
+									<td><img alt="" src="img/separat.gif"></td>
+									<td><a href="simulator-beta.html">Simulator Beta</a></td>
 									<td><img alt="" src="img/separat.gif"></td>
 									<td><a href="contacts.html" target="_blank">Contacts</a></td>
 									<td><img alt="" src="img/separat.gif"></td>
@@ -527,6 +553,25 @@
 
 		<hr>
 		<p class="rightalign">(C) 2025</p>
+
+		<script>
+		(function() {
+			var scrollTimeout;
+			var body = document.body;
+			
+			function handleScroll() {
+				body.classList.add('scrolling');
+				clearTimeout(scrollTimeout);
+				scrollTimeout = setTimeout(function() {
+					body.classList.remove('scrolling');
+				}, 250);
+			}
+			
+			window.addEventListener('scroll', handleScroll, { passive: true });
+			window.addEventListener('wheel', handleScroll, { passive: true });
+			window.addEventListener('touchmove', handleScroll, { passive: true });
+		})();
+		</script>
 
 	</body>
 
