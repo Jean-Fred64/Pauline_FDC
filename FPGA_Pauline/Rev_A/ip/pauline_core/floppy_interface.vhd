@@ -423,6 +423,7 @@ component floppy_dumper
 
 		enable_dump               : in  std_logic;
 		start_write               : in  std_logic;
+		write_protect             : in  std_logic;
 
 		timeout_value             : in std_logic_vector (31 downto 0);
 		delay_value               : in std_logic_vector (31 downto 0);
@@ -540,6 +541,7 @@ component floppy_dma_master
 
 		enable_drives : in std_logic_vector (4 downto 0);
 		continuous_mode : in std_logic_vector (4 downto 0);
+		dumper_write_mode : in std_logic;
 		done : out std_logic_vector (4 downto 0);
 
 		pop_fifos_in_databus_if : out pop_fifos_in_databus;
@@ -583,7 +585,7 @@ end component;
 begin
 
 	ctrl_enable_dump <= ctrl_control_reg(20);
-	ctrl_enable_write <= ctrl_control_reg(21);
+	ctrl_enable_write <= ctrl_control_reg(25) and ctrl_control_reg(21) and (not ctrl_control_reg(20));
 	dump_sample_rate_divisor <= ctrl_control_reg(22);
 	ignore_index_trigger <= ctrl_control_reg(23);
 
@@ -638,7 +640,7 @@ begin
 	raw_in_io(4) <= coe_c1_ext_io_din;
 	raw_in_io(5) <= coe_c1_external_int;
 
-	process(csi_ci_Clk, csi_ci_Reset_n, control_reg, floppy_ctrl_extraouts_reg ,floppy_outputs,out_signal_polarity_reg, ctrl_control_reg ) begin
+	process(csi_ci_Clk, csi_ci_Reset_n, control_reg, floppy_ctrl_extraouts_reg ,floppy_outputs,out_signal_polarity_reg, ctrl_control_reg, floppy_o_dir, floppy_o_step, floppy_o_write_data, floppy_o_write_gate, floppy_apple_stepper_phases ) begin
 
 		if(control_reg(30) = '0')
 		then
@@ -1357,6 +1359,7 @@ dmamaster : floppy_dma_master
 
 		enable_drives                  => control_reg(4 downto 0),
 		continuous_mode                => continuous_mode_reg(4 downto 0),
+		dumper_write_mode              => ctrl_enable_write,
 		done                           => done_reg(4 downto 0),
 
 		pop_fifos_in_databus_if        => pop_fifos_in_databus_bus,
@@ -1603,8 +1606,9 @@ floppy_dumper_unit : floppy_dumper
 
 		sample_rate_divisor            => dump_sample_rate_divisor,
 
-		enable_dump                    => '1',--ctrl_enable_dump,
-		start_write                    => '0',--ctrl_enable_write
+		enable_dump                    => ctrl_enable_dump,
+		start_write                    => ctrl_enable_write,
+		write_protect                  => floppy_i_wpt,
 
 		timeout_value                  => dump_timeout_value,
 		delay_value                    => dump_delay_value,

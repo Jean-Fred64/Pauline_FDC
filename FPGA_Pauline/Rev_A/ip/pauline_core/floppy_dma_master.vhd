@@ -68,6 +68,7 @@ entity floppy_dma_master is
 
 		enable_drives : in std_logic_vector (4 downto 0);
 		continuous_mode : in std_logic_vector (4 downto 0);
+		dumper_write_mode : in std_logic;
 		done : out std_logic_vector (4 downto 0);
 
 		pop_fifos_in_databus_if : out pop_fifos_in_databus;
@@ -157,7 +158,7 @@ begin
 			then
 				fifos_in_almostfull_index <= 3;
 				fifos_in_allfull <= '0';
-			elsif( pop_fifos_in_statusbus_if(4).pop_fifo_almostfull = '0' and enable_drives(4) = '1' )
+			elsif( pop_fifos_in_statusbus_if(4).pop_fifo_almostfull = '0' and enable_drives(4) = '1' and (done_q(4) = '0' or dumper_write_mode = '0') )
 			then
 				fifos_in_almostfull_index <= 4;
 				fifos_in_allfull <= '0';
@@ -344,7 +345,7 @@ begin
 
 					busaddress <= drv_cur_track_address(drive_index);
 
-					if( drive_index /= 4) then
+					if( drive_index /= 4 or dumper_write_mode = '1') then
 					avm_m1_read <= '1';
 					end if;
 
@@ -359,7 +360,7 @@ begin
 						burst_count  <= burst_size(9 downto 2);
 					end if;
 
-					if( (read_wrrq_delay = '1' and avm_m1_waitrequest ='0' ) or (drive_index = 4) )
+					if( (read_wrrq_delay = '1' and avm_m1_waitrequest ='0' ) or (drive_index = 4 and dumper_write_mode = '0') )
 					then
 						state_master_register <= state_master_wait_read2;
 					end if;
@@ -371,10 +372,10 @@ begin
 
 				when state_master_wait_read2 =>
 
-					if ( avm_m1_readdatavalid = '1' or (drive_index = 4) )
+					if ( avm_m1_readdatavalid = '1' or (drive_index = 4 and dumper_write_mode = '0') )
 					then
 						pop_fifos_in_databus_if(drive_index).pop_fifo_in_address <= drv_cur_track_address(drive_index);
-						if( (drive_index = 4) ) then
+						if( drive_index = 4 and dumper_write_mode = '0' ) then
 							pop_fifos_in_databus_if(drive_index).pop_fifo_in_data <= (others=>'0');
 						else
 							pop_fifos_in_databus_if(drive_index).pop_fifo_in_data <= avm_m1_readdata;
@@ -413,7 +414,7 @@ begin
 							state_master_register <= state_master_idle;
 						end if;
 
-						if( (drive_index = 4) ) then
+						if( drive_index = 4 and dumper_write_mode = '0' ) then
 							state_master_register <= state_master_idle;
 						end if;
 

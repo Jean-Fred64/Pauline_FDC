@@ -23,3 +23,11 @@
 :construction: Still WORK IN PROGRESS :construction:
 
 [New Gui Pauline here](Softwares_Pauline/Pauline_control/DOCUMENTATION.md) # Version : GPS 🇯🇵 # Mr JeAn-FReD 🇫🇷
+
+----
+
+### Pont Ethernet UDP & Écriture DDR3 directe (`AlignTesterDiag`)
+
+Les adaptations FPGA (`FPGA_Pauline/Rev_A/ip/pauline_core/`: `floppy_interface.vhd`, `floppy_dma_master.vhd`, `floppy_dumper.vhd`) permettant la capture de flux 50 MHz, l'écriture magnétique directe depuis la DDR3 (avec protection matérielle `WPT` / `WGATE`) et l'intégration avec le démon ARM `pauline_udp --coexist` sont documentées ici :
+
+- [Adaptations FPGA & Pont UDP (`doc/FPGA_UDP_BRIDGE.md`)](doc/FPGA_UDP_BRIDGE.md)

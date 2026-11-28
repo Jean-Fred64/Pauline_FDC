@@ -68,6 +68,7 @@ entity floppy_dumper is
 
 		enable_dump               : in  std_logic;
 		start_write               : in  std_logic;
+		write_protect             : in  std_logic;
 
 		timeout_value             : in std_logic_vector (31 downto 0);
 		delay_value               : in std_logic_vector (31 downto 0);
@@ -111,6 +112,7 @@ signal step_sound : std_logic;
 signal motor_on_cnt : std_logic_vector(31 downto 0);
 
 signal write_enabled : std_logic;
+signal write_done : std_logic;
 
 signal write_fifo_data : std_logic_vector(71 downto 0);
 signal read_fifo_data : std_logic_vector(71 downto 0);
@@ -193,6 +195,8 @@ begin
 
 	floppy_write_data <= floppy_data_wr;
 
+	pop_fifo_in_statusbus_b.pop_fifo_empty <= pop_fifo_empty;
+
 	write_fifo_cur_track_base <= buffer_base_address;
 
 	timeout <= index_timeout_signal;
@@ -216,6 +220,7 @@ begin
 			clock_div <= '0';
 
 			write_enabled <= '0';
+			write_done <= '0';
 
 			pop_fifo_data_valid_q1 <= '0';
 			pop_fifo_data_valid_q2 <= '0';
@@ -259,10 +264,18 @@ begin
 				in_ios_state <= slow_capture_bus;
 
 				write_enabled <= '0';
+				write_done <= '0';
 
 				pre_charged_state <= '0';
 
 			else
+
+				if( start_write = '1' and write_protect = '0' and index_timeout_signal = '0' and write_done = '0' and stop = '0' )
+				then
+					write_enabled <= '1';
+				else
+					write_enabled <= '0';
+				end if;
 
 				clock_div <= not(clock_div);
 
@@ -280,7 +293,7 @@ begin
 						in_shifter_side0 <= in_shifter_side0(14 downto 0) & (read_stream_side0 or fast_capture_sig);
 					end if;
 
-					if(enable_dump = '1' or start_write = '1')
+					if(enable_dump = '1' and start_write = '0')
 					then
 						write_flag <= '1';
 					end if;
@@ -289,7 +302,12 @@ begin
 					then
 						fiforeadcnt <= (others=>'0');
 
-						out_shifter_side0(15 downto 0) <= write_fifo_data(15 downto  0);
+						if( out_status_q1(0) = '1' )
+						then
+							out_shifter_side0(15 downto 0) <= (others=>'0');
+						else
+							out_shifter_side0(15 downto 0) <= write_fifo_data(15 downto  0);
+						end if;
 
 						pop_fifo_data_valid_q1 <= not(pop_fifo_empty);
 						pop_fifo_data_valid_q2 <= pop_fifo_data_valid_q1;
@@ -303,6 +321,12 @@ begin
 
 						out_status_q1 <= write_fifo_data(71 downto 64);
 						out_status_q2 <= out_status_q1;
+
+						if( write_enabled = '1' and out_status_q2(0) = '1' )
+						then
+							write_done <= '1';
+							write_enabled <= '0';
+						end if;
 
 						if(pre_charged_state_q2 = '1' and write_flag = '1' and pop_fifo_data_valid_q2 = '1' and out_status_q2(0) = '0')
 						then
@@ -330,39 +354,40 @@ begin
 
 	process(clk, reset_n ) begin
 		if(reset_n = '0') then
+			floppy_write_gate <= '0';
 			floppy_data_wr <= '0';
-			data_pulse_cnt <= (others=>'0');
+			data_pulse_cnt <= (others=>'1');
 		elsif(clk'event and clk = '1') then
 
 			floppy_write_gate <= '0';
-			if(write_enabled = '1' and stop = '0')
-			then
-				floppy_write_gate <= '1';
-			end if;
-
 			floppy_data_wr <= '0';
 
-			if(reset_state = '1' or stop = '1')
+			if(reset_state = '1' or stop = '1' or write_protect = '1' or index_timeout_signal = '1' or start_write = '0' or write_done = '1')
 			then
-				data_pulse_cnt <= (others=>'0');
+				data_pulse_cnt <= (others=>'1');
 				floppy_write_gate <= '0';
+				floppy_data_wr <= '0';
 			else
-				if( data_pulse_cnt < "00001010" )
+				if(write_enabled = '1' and pre_charged_state_q2 = '1' and (index_trigger_signal = '1' or ignore_index_trigger = '1'))
 				then
-					if(write_enabled = '1')
+					floppy_write_gate <= '1';
+
+					if( data_pulse_cnt < "00001010" )
 					then
 						floppy_data_wr <= '1';
 					end if;
-				end if;
 
-				if( out_shifter_side0(31) = '1' )
-				then
-					data_pulse_cnt <= (others=>'0');
-				else
-					if( data_pulse_cnt /= "11111111" )
+					if( out_shifter_side0(31) = '1' )
 					then
-						data_pulse_cnt <= data_pulse_cnt + conv_std_logic_vector(1,8);
+						data_pulse_cnt <= (others=>'0');
+					else
+						if( data_pulse_cnt /= "11111111" )
+						then
+							data_pulse_cnt <= data_pulse_cnt + conv_std_logic_vector(1,8);
+						end if;
 					end if;
+				else
+					data_pulse_cnt <= (others=>'1');
 				end if;
 
 			end if;
