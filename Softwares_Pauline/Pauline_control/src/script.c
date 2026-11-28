@@ -37,6 +37,8 @@
 #include <ftw.h>
 #include <dirent.h>
 #include <errno.h>
+#include <time.h>
+#include <ctype.h>
 #include <sys/wait.h>  // Pour WEXITSTATUS, WIFEXITED, etc.
 
 #include "libhxcfe.h"
@@ -1995,6 +1997,100 @@ static int cmd_enable_drive(script_ctx * ctx, char * line)
 	return 0;
 }
 
+static int cmd_timezone(script_ctx * ctx, char * line)
+{
+	int i;
+	char timezonestr[DEFAULT_BUFLEN];
+	char cmd[DEFAULT_BUFLEN + 64];
+	FILE *fp;
+	char buffer[1024];
+	int ret = 0;
+	int is_query = 0;
+
+	timezonestr[0] = 0;
+	i = get_param(line, 1, timezonestr);
+
+	if (i < 0 || strlen(timezonestr) == 0 ||
+	    strcmp(timezonestr, "current") == 0 || strcmp(timezonestr, "CURRENT") == 0 ||
+	    strcmp(timezonestr, "show") == 0 || strcmp(timezonestr, "SHOW") == 0)
+	{
+		is_query = 1;
+		snprintf(cmd, sizeof(cmd), "/usr/local/bin/pauline_set_timezone.sh current 2>&1");
+	}
+	else if (strcmp(timezonestr, "list") == 0 || strcmp(timezonestr, "LIST") == 0 ||
+	         strcmp(timezonestr, "help") == 0 || strcmp(timezonestr, "HELP") == 0)
+	{
+		is_query = 1;
+		snprintf(cmd, sizeof(cmd), "/usr/local/bin/pauline_set_timezone.sh list 2>&1");
+	}
+	else
+	{
+		size_t k;
+		for (k = 0; timezonestr[k] != '\0'; k++)
+		{
+			unsigned char c = (unsigned char)timezonestr[k];
+			if (!isalnum(c) && c != '_' && c != '-' && c != '/')
+			{
+				ctx->script_printf(MSGTYPE_ERROR, "timezone: Invalid timezone argument: %s\n", timezonestr);
+				return 0;
+			}
+		}
+
+		ctx->script_printf(MSGTYPE_INFO_0, "Setting timezone to: %s\n", timezonestr);
+		snprintf(cmd, sizeof(cmd), "/usr/local/bin/pauline_set_timezone.sh %s 2>&1", timezonestr);
+	}
+
+	fp = popen(cmd, "r");
+	if (fp == NULL)
+	{
+		ctx->script_printf(MSGTYPE_ERROR, "timezone: Failed to execute timezone command\n");
+		return 0;
+	}
+
+	while (fgets(buffer, sizeof(buffer), fp) != NULL)
+	{
+		int len = strlen(buffer);
+		if (len > 0 && buffer[len - 1] == '\n')
+		{
+			buffer[len - 1] = '\0';
+		}
+		ctx->script_printf(MSGTYPE_INFO_0, "%s\n", buffer);
+	}
+
+	ret = pclose(fp);
+	if (ret == -1)
+	{
+		ctx->script_printf(MSGTYPE_ERROR, "timezone: Failed to close command\n");
+		return 0;
+	}
+
+	if (WIFEXITED(ret))
+	{
+		int exit_code = WEXITSTATUS(ret);
+		if (exit_code == 0)
+		{
+			if (!is_query)
+			{
+				tzset();
+				ctx->script_printf(MSGTYPE_INFO_0, "Timezone set successfully\n");
+			}
+			return 1;
+		}
+		else
+		{
+			ctx->script_printf(MSGTYPE_ERROR, "Timezone command failed (exit code: %d)\n", exit_code);
+			return 0;
+		}
+	}
+	else if (WIFSIGNALED(ret))
+	{
+		ctx->script_printf(MSGTYPE_ERROR, "Timezone command terminated by signal: %d\n", WTERMSIG(ret));
+		return 0;
+	}
+
+	return 0;
+}
+
 static cmd_list cmdlist[] =
 {
 	{"print",                   cmd_print},
@@ -2029,6 +2125,7 @@ static cmd_list cmdlist[] =
 	{"sound",                   cmd_sound},
 
 	{"system",                  cmd_system},
+	{"timezone",                cmd_timezone},
 
 	{"load",                    cmd_load},
 	{"loadimage",               cmd_load},

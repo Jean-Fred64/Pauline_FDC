@@ -86,10 +86,10 @@ extern FILE * tmp_file;
 char file_to_analyse[512];
 char last_file_to_analyse[512];
 
-volatile int preview_image_flags = TD_FLAG_HICONTRAST;
-volatile int preview_image_xtime = 600000;
+volatile int preview_image_flags = 0;
+volatile int preview_image_xtime = 205000;
 volatile int preview_image_xoffset = 0;
-volatile int preview_image_ytime = 16;
+volatile int preview_image_ytime = 10;
 
 static void hxc_msleep (unsigned int ms) {
 	int microsecs;

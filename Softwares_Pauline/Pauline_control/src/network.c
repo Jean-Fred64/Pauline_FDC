@@ -277,8 +277,8 @@ int print_netif_ips(int x,int y)
 			//printf("%s: %s\n", tmp->ifa_name, inet_ntoa(pAddr->sin_addr));
 			if(!strcmp(tmp->ifa_name,"eth0"))
 			{
-				printf_screen(x, (y - 13), PRINTSCREEN_BLACK_FG, "%s", "IP:");
-				printf_screen(x, y + (i * 13), PRINTSCREEN_BLACK_FG, "%s", inet_ntoa(pAddr->sin_addr));
+				printf_screen(x, (y - 13), PRINTSCREEN_TRANSPARENT, "%s", "IP:");
+				printf_screen(x, y + (i * 13), PRINTSCREEN_TRANSPARENT, "%s", inet_ntoa(pAddr->sin_addr));
 				i++;
 			}
 		}

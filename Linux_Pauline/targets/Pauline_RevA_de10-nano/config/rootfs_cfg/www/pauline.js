@@ -54,6 +54,10 @@ function doConnect(addr,addr2)
 	ws.onopen = function()
 	{
 		document.getElementById("taLog").value += ("Connection opened\n");
+		if (document.getElementById("graphtimexselection"))
+		{
+			updatepreviewsettings();
+		}
 	};
 
 	/* Deals with messages. */

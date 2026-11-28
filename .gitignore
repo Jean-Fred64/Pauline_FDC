@@ -43,6 +43,8 @@ www_backups/
 # Fichiers de cache
 .cache/
 *.cache
+__pycache__/
+*.pyc
 
 # Fichiers IDE
 .vscode/

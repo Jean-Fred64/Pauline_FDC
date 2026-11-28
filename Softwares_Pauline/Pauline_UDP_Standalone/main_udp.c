@@ -81,19 +81,26 @@
 #define CTRL_MASK_ALL_OUT      (CTRL_BIT_DS0 | CTRL_BIT_DS1 | CTRL_BIT_DS2 | \
                                 CTRL_BIT_DS3 | CTRL_BIT_MOTON | CTRL_BIT_SIDE1)
 
-/* floppy_ctrl_control dump control bits (from Pauline_control/src/fpga.c) */
-#define CTRL_DUMP_START        (1u << 20)
-#define CTRL_DUMP_ARM          (1u << 21)
+/* floppy_ctrl_control dump/write control bits (word offset 0x23) */
+#define CTRL_DUMP_START        (1u << 20) /* 1 = Read/Dump mode (DDR3 write from RDATA) */
+#define CTRL_DUMP_ARM          (1u << 21) /* Arm bit (legacy Pauline_control + write two-key) */
 #define CTRL_DUMP_25MHZ        (1u << 22) /* 0 = 50 MHz, 1 = 25 MHz */
 #define CTRL_DUMP_IGNORE_INDEX (1u << 23) /* 0 = wait for index, 1 = immediate */
+#define CTRL_WRITE_ENABLE      (1u << 25) /* 1 = Write mode (WGATE/WDATA; requires ARM=1, START=0) */
 
 /* control_reg bits */
 #define CONTROL_REG_DUMPER_EN  0x00004010u /* bit 4: dumper enable, bit 14: dump read fifos */
 #define CONTROL_REG_READ_FIFOS 0x00008000u /* bit 15: enable read fifos */
+#define CONTROL_REG_DIRECT_IO  (1u << 30)  /* bit 30: direct IO / test mode */
 
-/* floppy_done bits */
+/* floppy_port_io direct-mode output bits (active-low in direct mode) */
+#define FLOPPY_IO_BIT_WDATA    (1u << 11)
+#define FLOPPY_IO_BIT_WGATE    (1u << 12)
+
+/* floppy_done bits (word offset 0x2B) */
 #define FLOPPY_DONE_DUMP_OK    (1u << 4)
 #define FLOPPY_DONE_IDX_TMO    (1u << 5)
+#define FLOPPY_DONE_POP_EMPTY  (1u << 20) /* channel 4 pop_fifo_in empty (write FIFO drained) */
 
 /* dump_in_mux_sel_* channel sources (from Pauline_control/inc/fpga.h) */
 #define DUMP_MUX_SEL_NONE           0u
@@ -186,21 +193,39 @@ typedef struct {
 #define UDP_CMD_SEEK              0x13
 #define UDP_CMD_READ_TRK00        0x14
 #define UDP_CMD_GET_STATUS        0x15 /* Bitmask: b0=TRK00, b1=INDEX, b2=WPT, b3=MOTOR, b4=SIDE, b5=LOCKED */
+#define UDP_CMD_PANIC_RESET       0x16 /* Immediate WGATE off + motor off + side 0 + reset write session */
 #define UDP_CMD_READ_FLUX         0x20 /* payload: [revs(u8), duration_ms(u16 LE)] -> LZ4 chunked stream */
+#define UDP_CMD_WRITE_FLUX        0x21 /* payload: [session_id(u16), uncomp_len(u32), cue(u8), term(u8), flags(u8)] */
+#define UDP_CMD_WRITE_FLUX_CHUNK  0x22 /* payload: [session_id(u16), seq(u16), total(u16), off(u32), len(u16), crc32(u32)] + LZ4 */
 
-#define UDP_STATUS_OK             0x00
-#define UDP_STATUS_ERR_BAD_CMD    0x01
-#define UDP_STATUS_ERR_LOCKED     0x02
-#define UDP_STATUS_ERR_NOT_LOCKED 0x03
-#define UDP_STATUS_ERR_HW_FAIL    0x04
-#define UDP_STATUS_ERR_BAD_PARAM  0x05
+#define UDP_STATUS_OK                0x00
+#define UDP_STATUS_ERR_BAD_CMD       0x01
+#define UDP_STATUS_ERR_LOCKED        0x02
+#define UDP_STATUS_ERR_NOT_LOCKED    0x03
+#define UDP_STATUS_ERR_HW_FAIL       0x04
+#define UDP_STATUS_ERR_BAD_PARAM     0x05
+#define UDP_STATUS_ERR_WPROT         0x06
+#define UDP_STATUS_ERR_MISSING_CHUNK 0x07
+#define UDP_STATUS_ERR_CRC           0x08
+#define UDP_STATUS_ERR_LZ4           0x09
+#define UDP_STATUS_ERR_TIMEOUT       0x0A
 
 #define UDP_HEADER_LEN            7
 #define UDP_RESPONSE_LEN          9
+#define UDP_WRITE_RESP_LEN        16
+#define UDP_WRITE_CHUNK_HDR_LEN   16   /* 2+2+2+4+2+4 bytes after UDP_HEADER_LEN */
+#define UDP_WRITE_FLUX_PARAM_LEN  9    /* 2+4+1+1+1 bytes after UDP_HEADER_LEN */
 #define UDP_FLUX_HDR_LEN          26
 #define UDP_FLUX_MAX_PAYLOAD      1360 /* 26 + 1360 = 1386 bytes <= 1400 MTU */
-#define UDP_RX_BUF_SIZE           64
+#define UDP_RX_BUF_SIZE           2048 /* Must accommodate 0x22 write chunks */
 #define UDP_LOCK_TIMEOUT_SEC      60
+
+/* Write flux constants & safety limits */
+#define WRITE_FLUX_MAX_COMP_SIZE  (512u * 1024u)       /* 512 KB max compressed buffer */
+#define WRITE_FLUX_MAX_RAW_SIZE   (2u * 1024u * 1024u) /* 2 MB max uncompressed stream */
+#define WRITE_FLUX_MAX_CHUNKS     512u                 /* 512 * 1200B > 512 KB */
+#define WRITE_FLUX_TIMEOUT_US     600000ULL            /* Strict 600 ms hardware/software WGATE guard */
+#define WRITE_FLAG_DC_ERASE       0x01u                /* DC erase mode: uncomp_len = 50 MHz ticks */
 
 /* Compact uncompressed flux stream opcodes (before LZ4 compression) */
 #define FLUX_OP_END               0x00
@@ -231,8 +256,21 @@ typedef struct {
 	pthread_mutex_t io_mutex;
 } fpga_ctx;
 
-/* Global run flag for clean SIGINT/SIGTERM shutdown */
+/* Global run flag and async-signal-safe FPGA pointer for SIGINT/SIGTERM WGATE cutoff */
 static volatile sig_atomic_t g_running = 1;
+static fpga_ctx *volatile g_sig_fpga_ctx = NULL;
+
+/* Pre-allocated write-flux chunk reassembly session (max 512 KB compressed) */
+typedef struct {
+	int      active;
+	uint16_t session_id;
+	uint16_t total_chunks;
+	uint32_t comp_len;
+	uint8_t  chunk_bitmap[WRITE_FLUX_MAX_CHUNKS / 8u];
+	uint8_t  comp_buf[WRITE_FLUX_MAX_COMP_SIZE];
+} write_flux_session_t;
+
+static write_flux_session_t g_write_session;
 
 /* Lock / session state */
 static pthread_mutex_t    g_lock_mutex     = PTHREAD_MUTEX_INITIALIZER;
@@ -283,10 +321,29 @@ static uint32_t crc32_ieee(const uint8_t *data, size_t len)
 	return crc ^ 0xFFFFFFFFu;
 }
 
+/* Async-signal-safe immediate WGATE & DMA write engine cutoff (no mutex) */
+static void fpga_force_wgate_off_nosync(fpga_ctx *ctx)
+{
+	if (!ctx || !ctx->regs)
+		return;
+
+	ctx->regs->floppy_ctrl_control &= ~(CTRL_DUMP_START | CTRL_DUMP_ARM | CTRL_WRITE_ENABLE);
+	ctx->regs->control_reg &= ~(CONTROL_REG_DUMPER_EN | CONTROL_REG_DIRECT_IO);
+	ctx->regs->floppy_port_io |= (FLOPPY_IO_BIT_WGATE | FLOPPY_IO_BIT_WDATA);
+}
+
 static void signal_handler(int sig)
 {
 	(void)sig;
+	fpga_force_wgate_off_nosync(g_sig_fpga_ctx);
 	g_running = 0;
+}
+
+static uint64_t monotonic_us(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ((uint64_t)ts.tv_sec * 1000000ULL) + ((uint64_t)ts.tv_nsec / 1000ULL);
 }
 
 static void delay_us(unsigned int us)
@@ -445,7 +502,7 @@ static int fpga_init(fpga_ctx *ctx, int bus_mode, unsigned int step_rate_us)
 	/* Configure generic floppy interface timing, dump input muxes & safe idle state */
 	pthread_mutex_lock(&ctx->io_mutex);
 	ctx->regs->control_reg = CONTROL_REG_READ_FIFOS;
-	ctx->regs->floppy_ctrl_control &= ~(CTRL_MASK_ALL_OUT | CTRL_DUMP_START | CTRL_DUMP_ARM);
+	ctx->regs->floppy_ctrl_control &= ~(CTRL_MASK_ALL_OUT | CTRL_DUMP_START | CTRL_DUMP_ARM | CTRL_WRITE_ENABLE);
 	ctx->regs->in_signal_polarity_reg  = 0x00000000u;
 	ctx->regs->out_signal_polarity_reg = 0x00000000u;
 	ctx->regs->step_signal_width       = us_to_fpga_clk(DEFAULT_STEP_WIDTH_US);
@@ -484,14 +541,25 @@ static int fpga_init(fpga_ctx *ctx, int bus_mode, unsigned int step_rate_us)
 	return 0;
 }
 
+/* Immediately de-asserts WGATE and halts the FPGA write/dump DMA engine */
+static void fpga_force_wgate_off(fpga_ctx *ctx)
+{
+	if (!ctx || !ctx->regs)
+		return;
+
+	pthread_mutex_lock(&ctx->io_mutex);
+	fpga_force_wgate_off_nosync(ctx);
+	pthread_mutex_unlock(&ctx->io_mutex);
+}
+
 static void fpga_all_off(fpga_ctx *ctx)
 {
 	if (!ctx || !ctx->regs)
 		return;
 
 	pthread_mutex_lock(&ctx->io_mutex);
-	ctx->regs->floppy_ctrl_control &= ~(CTRL_MASK_ALL_OUT | CTRL_DUMP_START | CTRL_DUMP_ARM);
-	ctx->regs->control_reg &= ~CONTROL_REG_DUMPER_EN;
+	fpga_force_wgate_off_nosync(ctx);
+	ctx->regs->floppy_ctrl_control &= ~CTRL_MASK_ALL_OUT;
 	pthread_mutex_unlock(&ctx->io_mutex);
 }
 
@@ -680,7 +748,7 @@ static int fpga_capture_flux_ddr3(
 	ctx->regs->dump_timeout_value = 2000u * 1000u; /* 2.0 s index wait timeout */
 	ctx->regs->dump_delay_value   = 0u;
 	ctx->regs->control_reg &= ~CONTROL_REG_DUMPER_EN;
-	ctx->regs->floppy_ctrl_control &= ~(CTRL_DUMP_START | CTRL_DUMP_ARM);
+	ctx->regs->floppy_ctrl_control &= ~(CTRL_DUMP_START | CTRL_DUMP_ARM | CTRL_WRITE_ENABLE);
 
 	/* Configure DDR3 DMA target */
 	ctx->regs->floppy_dump_base_address = (uint32_t)DUMP_IMAGE_BASE;
@@ -720,7 +788,7 @@ static int fpga_capture_flux_ddr3(
 
 	/* Disarm dumper cleanly */
 	pthread_mutex_lock(&ctx->io_mutex);
-	ctx->regs->floppy_ctrl_control &= ~(CTRL_DUMP_START | CTRL_DUMP_ARM);
+	ctx->regs->floppy_ctrl_control &= ~(CTRL_DUMP_START | CTRL_DUMP_ARM | CTRL_WRITE_ENABLE);
 	ctx->regs->control_reg &= ~CONTROL_REG_DUMPER_EN;
 	pthread_mutex_unlock(&ctx->io_mutex);
 
@@ -967,6 +1035,310 @@ static int send_lz4_flux_chunks(
 }
 
 /* -------------------------------------------------------------------------
+ * 50 MHz DDR3 Flux Write Sequencer (WDATA / WGATE)
+ * ------------------------------------------------------------------------- */
+static void write_session_reset(void)
+{
+	g_write_session.active       = 0;
+	g_write_session.session_id   = 0;
+	g_write_session.total_chunks = 0;
+	g_write_session.comp_len     = 0;
+	memset(g_write_session.chunk_bitmap, 0, sizeof(g_write_session.chunk_bitmap));
+}
+
+static inline void write_bitmap_set(uint16_t idx)
+{
+	g_write_session.chunk_bitmap[idx >> 3] |= (uint8_t)(1u << (idx & 7u));
+}
+
+static inline int write_bitmap_test(uint16_t idx)
+{
+	return (g_write_session.chunk_bitmap[idx >> 3] & (uint8_t)(1u << (idx & 7u))) != 0;
+}
+
+/*
+ * Decodes a compact 50 MHz flux stream (same opcodes as CMD_READ_FLUX)
+ * into Pauline's FPGA DDR3 write buffer format (4 bytes per 16 ticks @ 50 MHz):
+ *   word[2*i + 0]: 16-bit WDATA transition bitmap (bit 15 = earliest, bit 0 = latest)
+ *   word[2*i + 1]: 0x0000
+ *
+ * Returns 0 on success, -1 on invalid stream or buffer overflow.
+ */
+static int decode_flux_stream_to_ddr3(
+	const uint8_t *raw,
+	uint32_t raw_len,
+	uint16_t *ddr3_words,
+	uint32_t max_ddr3_bytes,
+	uint32_t *out_ddr3_bytes,
+	uint32_t *out_transitions)
+{
+	uint32_t pos = 0;
+	uint64_t total_ticks = 0;
+	uint32_t transitions = 0;
+	uint64_t max_ticks = ((uint64_t)(max_ddr3_bytes / 4u)) * 16ULL;
+
+	/* Pass 1: compute total tick span to determine exact DDR3 byte length */
+	while (pos < raw_len)
+	{
+		uint8_t op = raw[pos++];
+		if (op == FLUX_OP_END)
+		{
+			break;
+		}
+		else if (op >= 1u && op <= 249u)
+		{
+			total_ticks += (uint64_t)op;
+			transitions++;
+		}
+		else if (op == FLUX_OP_DELTA_U16)
+		{
+			if (pos + 2u > raw_len)
+				return -1;
+			uint32_t d = (uint32_t)read_le16(&raw[pos]);
+			pos += 2u;
+			if (d > 0)
+			{
+				total_ticks += (uint64_t)d;
+				transitions++;
+			}
+		}
+		else if (op == FLUX_OP_DELTA_U32)
+		{
+			if (pos + 4u > raw_len)
+				return -1;
+			uint32_t d = read_le32(&raw[pos]);
+			pos += 4u;
+			if (d > 0)
+			{
+				total_ticks += (uint64_t)d;
+				transitions++;
+			}
+		}
+		else if (op == FLUX_OP_INDEX)
+		{
+			if (pos + 4u > raw_len)
+				return -1;
+			pos += 4u; /* Ignore index markers on write */
+		}
+		else
+		{
+			return -1;
+		}
+	}
+
+	if (total_ticks == 0 || total_ticks >= max_ticks)
+		return -1;
+
+	/* 4 bytes per 16 ticks, rounded up to 512-byte DMA burst boundary (plus trailing silence guard) */
+	uint32_t num_pairs = (uint32_t)((total_ticks + 15ULL) / 16ULL) + 16u;
+	uint32_t ddr3_bytes = (num_pairs * 4u + 511u) & ~511u;
+	if (ddr3_bytes < DUMP_MIN_BUFFER_SIZE)
+		ddr3_bytes = DUMP_MIN_BUFFER_SIZE;
+	if (ddr3_bytes > max_ddr3_bytes)
+		ddr3_bytes = max_ddr3_bytes & ~511u;
+
+	memset(ddr3_words, 0, ddr3_bytes);
+
+	/* Pass 2: populate WDATA pulse bits (MSB bit 15 = tick 0 .. LSB bit 0 = tick 15) */
+	pos = 0;
+	uint64_t cur_tick = 0;
+	uint32_t emitted = 0;
+	uint64_t limit_ticks = ((uint64_t)(ddr3_bytes / 4u)) * 16ULL;
+
+	while (pos < raw_len)
+	{
+		uint8_t op = raw[pos++];
+		uint32_t delta = 0;
+		if (op == FLUX_OP_END)
+		{
+			break;
+		}
+		else if (op >= 1u && op <= 249u)
+		{
+			delta = (uint32_t)op;
+		}
+		else if (op == FLUX_OP_DELTA_U16)
+		{
+			delta = (uint32_t)read_le16(&raw[pos]);
+			pos += 2u;
+		}
+		else if (op == FLUX_OP_DELTA_U32)
+		{
+			delta = read_le32(&raw[pos]);
+			pos += 4u;
+		}
+		else if (op == FLUX_OP_INDEX)
+		{
+			pos += 4u;
+			continue;
+		}
+		else
+		{
+			break;
+		}
+
+		if (delta == 0)
+			continue;
+
+		cur_tick += (uint64_t)delta;
+		if (cur_tick >= limit_ticks)
+			break;
+
+		uint32_t pair_idx = (uint32_t)(cur_tick >> 4);
+		uint32_t bit_off  = (uint32_t)(cur_tick & 15u);
+		ddr3_words[pair_idx * 2u] |= (uint16_t)(0x8000u >> bit_off);
+		emitted++;
+	}
+
+	*out_ddr3_bytes  = ddr3_bytes;
+	*out_transitions = (emitted > 0) ? emitted : transitions;
+	return 0;
+}
+
+/*
+ * Executes a single-shot 50 MHz DDR3 DMA write sequence on Pauline's FPGA
+ * with strict 600 ms WGATE safety timeout and guaranteed fpga_force_wgate_off()
+ * on every exit path.
+ *
+ * Returns:
+ *   UDP_STATUS_OK on success
+ *   UDP_STATUS_ERR_TIMEOUT on 600 ms / index timeout
+ *   UDP_STATUS_ERR_HW_FAIL on hardware error
+ */
+static uint8_t fpga_execute_ddr3_write(
+	fpga_ctx *ctx,
+	uint32_t write_bytes,
+	int cue_at_index,
+	int terminate_at_index,
+	uint32_t *out_duration_us)
+{
+	uint64_t start_us;
+	uint64_t elapsed_us = 0;
+	uint32_t done_reg = 0;
+	uint8_t status = UDP_STATUS_OK;
+	int prev_index = 0;
+	int saw_index_low = 0;
+
+	*out_duration_us = 0;
+	if (!ctx || !ctx->regs || !ctx->dump_buf)
+		return UDP_STATUS_ERR_HW_FAIL;
+
+	if (write_bytes < 512u)
+		write_bytes = 512u;
+	write_bytes = (write_bytes + 511u) & ~511u; /* Exact 128-word (512-byte) Avalon-MM burst alignment */
+	if (write_bytes > DUMP_MAX_BUFFER_SIZE)
+		write_bytes = DUMP_MAX_BUFFER_SIZE & ~511u;
+
+	/* Memory barrier so DDR3 contents are visible to FPGA DMA master */
+	__sync_synchronize();
+
+	pthread_mutex_lock(&ctx->io_mutex);
+	fpga_force_wgate_off_nosync(ctx);
+
+	/* Configure single-shot DMA channel 4 at 50 MHz (while reset_drives(4)='1') */
+	ctx->regs->dump_timeout_value       = 550u * 1000u; /* 550 ms FPGA index wait guard */
+	ctx->regs->dump_delay_value         = 0u;
+	ctx->regs->floppy_dump_base_address = (uint32_t)DUMP_IMAGE_BASE;
+	ctx->regs->floppy_dump_buffer_size  = write_bytes;
+	ctx->regs->floppy_continuous_mode  &= ~0x10u;
+
+	/* 50 MHz clock (bit 22 = 0) & ensure Read/Dump bit 20 = 0 */
+	ctx->regs->floppy_ctrl_control &= ~(CTRL_DUMP_START | CTRL_DUMP_25MHZ);
+
+	/* Index cueing (bit 23: 0 = wait for index, 1 = immediate start) */
+	if (cue_at_index)
+		ctx->regs->floppy_ctrl_control &= ~CTRL_DUMP_IGNORE_INDEX;
+	else
+		ctx->regs->floppy_ctrl_control |= CTRL_DUMP_IGNORE_INDEX;
+
+	prev_index = (ctx->regs->floppy_ctrl_control & CTRL_BIT_INDEX) ? 1 : 0;
+
+	/* Two-key write arm BEFORE releasing dumper reset so DMA channel 4 enters DDR3-read mode immediately */
+	ctx->regs->floppy_ctrl_control |= (CTRL_DUMP_ARM | CTRL_WRITE_ENABLE);
+	usleep(10);
+
+	/* Release reset_drives(4) and enable DMA channel 4 */
+	ctx->regs->control_reg |= CONTROL_REG_DUMPER_EN;
+	pthread_mutex_unlock(&ctx->io_mutex);
+
+	start_us = monotonic_us();
+
+	/* Poll completion with strict 600 ms WGATE safety ceiling */
+	while (g_running)
+	{
+		done_reg = ctx->regs->floppy_done;
+		if (done_reg & FLOPPY_DONE_IDX_TMO)
+			break;
+		if ((done_reg & FLOPPY_DONE_DUMP_OK) && (done_reg & FLOPPY_DONE_POP_EMPTY))
+		{
+			usleep(50); /* Allow final 32-bit shifter word to flush (hardware write_done cuts WGATE) */
+			break;
+		}
+
+		if (terminate_at_index)
+		{
+			uint32_t cur_off = ctx->regs->floppy_dump_cur_track_offset;
+			int idx_now = (ctx->regs->floppy_ctrl_control & CTRL_BIT_INDEX) ? 1 : 0;
+			if (cur_off > 64u)
+			{
+				if (!idx_now)
+					saw_index_low = 1;
+				else if (saw_index_low && !prev_index)
+					break; /* Second index rising edge: terminate write cleanly */
+			}
+			prev_index = idx_now;
+		}
+
+		elapsed_us = monotonic_us() - start_us;
+		if (elapsed_us >= WRITE_FLUX_TIMEOUT_US)
+		{
+			status = UDP_STATUS_ERR_TIMEOUT;
+			break;
+		}
+
+		usleep(250);
+	}
+
+	/* ALWAYS cut WGATE & DMA engine immediately on every exit path */
+	fpga_force_wgate_off(ctx);
+
+	elapsed_us = monotonic_us() - start_us;
+	*out_duration_us = (uint32_t)elapsed_us;
+
+	if (!g_running)
+		return UDP_STATUS_ERR_HW_FAIL;
+	if (status != UDP_STATUS_OK)
+		return status;
+	if (done_reg & FLOPPY_DONE_IDX_TMO)
+		return UDP_STATUS_ERR_TIMEOUT;
+	if ((done_reg & FLOPPY_DONE_DUMP_OK) || terminate_at_index)
+		return UDP_STATUS_OK;
+
+	return UDP_STATUS_ERR_TIMEOUT;
+}
+
+static void send_write_response(
+	int sockfd,
+	const struct sockaddr_in *peer,
+	socklen_t peer_len,
+	uint16_t seq,
+	uint8_t status,
+	uint32_t transitions_or_missing,
+	uint32_t duration_us)
+{
+	uint8_t resp[UDP_WRITE_RESP_LEN];
+
+	write_le32(&resp[0], UDP_BRIDGE_MAGIC);
+	write_le16(&resp[4], seq);
+	resp[6] = UDP_CMD_WRITE_FLUX;
+	resp[7] = status;
+	write_le32(&resp[8], transitions_or_missing);
+	write_le32(&resp[12], duration_us);
+
+	sendto(sockfd, resp, sizeof(resp), 0, (const struct sockaddr *)peer, peer_len);
+}
+
+/* -------------------------------------------------------------------------
  * UDP v1 Protocol Handler
  * ------------------------------------------------------------------------- */
 static void release_hw_locked(fpga_ctx *ctx)
@@ -976,6 +1348,7 @@ static void release_hw_locked(fpga_ctx *ctx)
 
 	if (ctx)
 	{
+		fpga_force_wgate_off(ctx);
 		if (g_motor_on)
 		{
 			fpga_set_motor(ctx, g_current_drive, 0);
@@ -988,6 +1361,7 @@ static void release_hw_locked(fpga_ctx *ctx)
 		}
 	}
 
+	write_session_reset();
 	g_hw_locked = 0;
 	memset(&g_lock_owner, 0, sizeof(g_lock_owner));
 	g_last_activity = 0;
@@ -1324,6 +1698,237 @@ static void handle_udp_packet(
 			break;
 		}
 
+		case UDP_CMD_PANIC_RESET:
+		{
+			fpga_force_wgate_off(ctx);
+			write_session_reset();
+			if (g_motor_on)
+			{
+				fpga_set_motor(ctx, g_current_drive, 0);
+				g_motor_on = 0;
+			}
+			fpga_set_side(ctx, 0);
+			g_current_side = 0;
+			if (g_hw_locked && same_peer_ip(&g_lock_owner, peer))
+				g_last_activity = now;
+			status = UDP_STATUS_OK;
+			value  = 0;
+			break;
+		}
+
+		case UDP_CMD_WRITE_FLUX_CHUNK:
+		{
+			if (!g_hw_locked || !same_peer_ip(&g_lock_owner, peer))
+			{
+				status = g_hw_locked ? UDP_STATUS_ERR_LOCKED : UDP_STATUS_ERR_NOT_LOCKED;
+				break;
+			}
+			if (len < (ssize_t)(UDP_HEADER_LEN + UDP_WRITE_CHUNK_HDR_LEN))
+			{
+				status = UDP_STATUS_ERR_BAD_PARAM;
+				break;
+			}
+
+			uint16_t session_id   = read_le16(&buf[7]);
+			uint16_t chunk_seq    = read_le16(&buf[9]);
+			uint16_t total_chunks = read_le16(&buf[11]);
+			uint32_t offset       = read_le32(&buf[13]);
+			uint16_t chunk_len    = read_le16(&buf[17]);
+			uint32_t expected_crc = read_le32(&buf[19]);
+			const uint8_t *payload = &buf[UDP_HEADER_LEN + UDP_WRITE_CHUNK_HDR_LEN];
+
+			if (total_chunks == 0 || total_chunks > WRITE_FLUX_MAX_CHUNKS || chunk_seq >= total_chunks)
+			{
+				status = UDP_STATUS_ERR_BAD_PARAM;
+				break;
+			}
+			if ((ssize_t)(UDP_HEADER_LEN + UDP_WRITE_CHUNK_HDR_LEN + chunk_len) > len)
+			{
+				status = UDP_STATUS_ERR_BAD_PARAM;
+				break;
+			}
+			if ((uint64_t)offset + (uint64_t)chunk_len > (uint64_t)WRITE_FLUX_MAX_COMP_SIZE)
+			{
+				status = UDP_STATUS_ERR_BAD_PARAM;
+				break;
+			}
+
+			uint32_t actual_crc = crc32_ieee(payload, (size_t)chunk_len);
+			if (actual_crc != expected_crc)
+			{
+				status = UDP_STATUS_ERR_CRC;
+				break;
+			}
+
+			if (!g_write_session.active ||
+			    g_write_session.session_id != session_id ||
+			    g_write_session.total_chunks != total_chunks)
+			{
+				write_session_reset();
+				g_write_session.active       = 1;
+				g_write_session.session_id   = session_id;
+				g_write_session.total_chunks = total_chunks;
+			}
+
+			if (chunk_len > 0)
+				memcpy(&g_write_session.comp_buf[offset], payload, (size_t)chunk_len);
+
+			uint32_t end_off = offset + (uint32_t)chunk_len;
+			if (end_off > g_write_session.comp_len)
+				g_write_session.comp_len = end_off;
+
+			write_bitmap_set(chunk_seq);
+			g_last_activity = now;
+			status = UDP_STATUS_OK;
+			value  = 0;
+			break;
+		}
+
+		case UDP_CMD_WRITE_FLUX:
+		{
+			if (!g_hw_locked || !same_peer_ip(&g_lock_owner, peer))
+			{
+				uint8_t st = g_hw_locked ? UDP_STATUS_ERR_LOCKED : UDP_STATUS_ERR_NOT_LOCKED;
+				pthread_mutex_unlock(&g_lock_mutex);
+				send_write_response(sockfd, peer, peer_len, seq, st, 0, 0);
+				return;
+			}
+			if (len < (ssize_t)(UDP_HEADER_LEN + UDP_WRITE_FLUX_PARAM_LEN))
+			{
+				fpga_force_wgate_off(ctx);
+				pthread_mutex_unlock(&g_lock_mutex);
+				send_write_response(sockfd, peer, peer_len, seq, UDP_STATUS_ERR_BAD_PARAM, 0, 0);
+				return;
+			}
+
+			uint16_t session_id         = read_le16(&buf[7]);
+			uint32_t uncompressed_len   = read_le32(&buf[9]);
+			int      cue_at_index       = buf[13] ? 1 : 0;
+			int      terminate_at_index = buf[14] ? 1 : 0;
+			uint8_t  flags              = buf[15];
+
+			/* 1. Hardware WPROT check BEFORE touching WGATE */
+			if (fpga_read_wpt(ctx))
+			{
+				fpga_force_wgate_off(ctx);
+				g_last_activity = now;
+				pthread_mutex_unlock(&g_lock_mutex);
+				send_write_response(sockfd, peer, peer_len, seq, UDP_STATUS_ERR_WPROT, 0, 0);
+				return;
+			}
+
+			uint32_t write_bytes = 0;
+			uint32_t transitions_written = 0;
+			uint32_t duration_us = 0;
+
+			if (flags & WRITE_FLAG_DC_ERASE)
+			{
+				/* DC Erase mode: uncompressed_len = erase duration in 50 MHz ticks */
+				uint32_t erase_ticks = uncompressed_len;
+				if (erase_ticks == 0)
+					erase_ticks = 11000000u; /* 220 ms default @ 50 MHz */
+				uint64_t bytes64 = (((uint64_t)erase_ticks + 15ULL) / 16ULL * 4ULL + 511ULL) & ~511ULL;
+				if (bytes64 < DUMP_MIN_BUFFER_SIZE)
+					bytes64 = DUMP_MIN_BUFFER_SIZE;
+				if (bytes64 > DUMP_MAX_BUFFER_SIZE)
+					bytes64 = DUMP_MAX_BUFFER_SIZE & ~511ULL;
+				write_bytes = (uint32_t)bytes64;
+				memset(ctx->dump_buf, 0, write_bytes);
+				transitions_written = 0;
+			}
+			else
+			{
+				/* 2. Verify all chunks 0..total_chunks-1 are present */
+				if (!g_write_session.active ||
+				    g_write_session.session_id != session_id ||
+				    g_write_session.total_chunks == 0)
+				{
+					fpga_force_wgate_off(ctx);
+					pthread_mutex_unlock(&g_lock_mutex);
+					send_write_response(sockfd, peer, peer_len, seq, UDP_STATUS_ERR_MISSING_CHUNK, 0, 0);
+					return;
+				}
+
+				uint16_t ci;
+				for (ci = 0; ci < g_write_session.total_chunks; ci++)
+				{
+					if (!write_bitmap_test(ci))
+					{
+						fpga_force_wgate_off(ctx);
+						pthread_mutex_unlock(&g_lock_mutex);
+						send_write_response(sockfd, peer, peer_len, seq,
+						                    UDP_STATUS_ERR_MISSING_CHUNK, (uint32_t)ci, 0);
+						return;
+					}
+				}
+
+				if (uncompressed_len == 0 || uncompressed_len > WRITE_FLUX_MAX_RAW_SIZE)
+				{
+					fpga_force_wgate_off(ctx);
+					pthread_mutex_unlock(&g_lock_mutex);
+					send_write_response(sockfd, peer, peer_len, seq, UDP_STATUS_ERR_BAD_PARAM, 0, 0);
+					return;
+				}
+
+				/* 3. LZ4 decompression */
+				uint8_t *raw_buf = (uint8_t *)malloc(uncompressed_len);
+				if (!raw_buf)
+				{
+					fpga_force_wgate_off(ctx);
+					pthread_mutex_unlock(&g_lock_mutex);
+					send_write_response(sockfd, peer, peer_len, seq, UDP_STATUS_ERR_HW_FAIL, 0, 0);
+					return;
+				}
+
+				int dec_len = LZ4_decompress_safe(
+					(const char *)g_write_session.comp_buf,
+					(char *)raw_buf,
+					(int)g_write_session.comp_len,
+					(int)uncompressed_len);
+				if (dec_len < 0)
+				{
+					free(raw_buf);
+					fpga_force_wgate_off(ctx);
+					pthread_mutex_unlock(&g_lock_mutex);
+					send_write_response(sockfd, peer, peer_len, seq, UDP_STATUS_ERR_LZ4, 0, 0);
+					return;
+				}
+
+				/* 4. Convert 50 MHz flux intervals to DDR3 16-tick bitmap words */
+				int ddr3_rc = decode_flux_stream_to_ddr3(
+					raw_buf,
+					(uint32_t)dec_len,
+					ctx->dump_buf,
+					(uint32_t)DUMP_MAX_BUFFER_SIZE,
+					&write_bytes,
+					&transitions_written);
+				free(raw_buf);
+
+				if (ddr3_rc != 0)
+				{
+					fpga_force_wgate_off(ctx);
+					pthread_mutex_unlock(&g_lock_mutex);
+					send_write_response(sockfd, peer, peer_len, seq, UDP_STATUS_ERR_BAD_PARAM, 0, 0);
+					return;
+				}
+			}
+
+			/* 5. Execute FPGA write sequence (fpga_force_wgate_off called unconditionally inside) */
+			uint8_t wr_st = fpga_execute_ddr3_write(
+				ctx,
+				write_bytes,
+				cue_at_index,
+				terminate_at_index,
+				&duration_us);
+
+			/* Extra safety guarantee on exit */
+			fpga_force_wgate_off(ctx);
+			g_last_activity = time(NULL);
+			pthread_mutex_unlock(&g_lock_mutex);
+			send_write_response(sockfd, peer, peer_len, seq, wr_st, transitions_written, duration_us);
+			return;
+		}
+
 		case UDP_CMD_READ_FLUX:
 		{
 			if (!g_hw_locked || !same_peer_ip(&g_lock_owner, peer))
@@ -1477,11 +2082,14 @@ int main(int argc, char **argv)
 	fpga_ctx fpga;
 	if (fpga_init(&fpga, bus_mode, step_rate_us) != 0)
 		return 1;
+	g_sig_fpga_ctx = &fpga;
+	write_session_reset();
 
 	int sockfd = socket(AF_INET, SOCK_DGRAM, 0);
 	if (sockfd < 0)
 	{
 		perror("[pauline_udp] socket() failed");
+		g_sig_fpga_ctx = NULL;
 		fpga_deinit(&fpga);
 		return 1;
 	}
@@ -1489,9 +2097,10 @@ int main(int argc, char **argv)
 	int optval = 1;
 	setsockopt(sockfd, SOL_SOCKET, SO_REUSEADDR, &optval, sizeof(optval));
 
-	/* Increase UDP send buffer for smooth LZ4 burst streaming */
-	int sndbuf = 512 * 1024;
-	setsockopt(sockfd, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf));
+	/* Increase UDP send & receive buffers for smooth LZ4 burst streaming */
+	int sockbuf = 512 * 1024;
+	setsockopt(sockfd, SOL_SOCKET, SO_SNDBUF, &sockbuf, sizeof(sockbuf));
+	setsockopt(sockfd, SOL_SOCKET, SO_RCVBUF, &sockbuf, sizeof(sockbuf));
 
 	/* Periodic wake-up so stale locks expire even without incoming traffic */
 	struct timeval tv;
@@ -1547,10 +2156,12 @@ int main(int argc, char **argv)
 	fflush(stdout);
 
 	pthread_mutex_lock(&g_lock_mutex);
+	fpga_force_wgate_off(&fpga);
 	release_hw_locked(&fpga);
 	pthread_mutex_unlock(&g_lock_mutex);
 
 	close(sockfd);
+	g_sig_fpga_ctx = NULL;
 	fpga_deinit(&fpga);
 
 	printf("[pauline_udp] Motor off, /dev/mem unmapped. Bye.\n");

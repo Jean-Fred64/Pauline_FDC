@@ -591,7 +591,7 @@ int main(int argc, char* argv[])
 			{
 				display_bmp("/data/pauline_splash_bitmaps/ready.bmp");
 				print_netif_ips(0,64 - 13);
-				screen_printtime(0,0,PRINTSCREEN_TRANSPARENT | PRINTSCREEN_BLACK_FG);
+				screen_printtime(0,0,PRINTSCREEN_TRANSPARENT);
 			}
 			sleep(1);
 		}
